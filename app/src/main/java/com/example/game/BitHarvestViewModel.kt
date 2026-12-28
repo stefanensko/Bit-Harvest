@@ -1122,6 +1122,7 @@ class BitHarvestViewModel(
                         val nextStreak = (combo.streakCount + streakStep).coerceAtMost(999)
                         val eventFeverMult = if (evType == com.example.data.OrbitalEventType.CORE_FURY) 3.0f else 1.0f
                         val hybridFeverMult = if (hybrid == com.example.data.CarrotHybridRecipe.GOLDEN_RAIN) 1.25f else 1.0f
+                        val treeFever = com.example.data.EvolutionCatalog.computeStats(save)
                         val heatGain = when (c.tier) {
                             CarrotTier.SUPERNOVA -> 0.45f
                             CarrotTier.ROYAL_GOLD -> 0.35f
@@ -1131,10 +1132,10 @@ class BitHarvestViewModel(
                             CarrotTier.VOID, CarrotTier.PLASMA -> 0.10f
                             CarrotTier.TWIN -> 0.075f
                             else -> 0.052f
-                        } * anomaly.feverChargeMult * eventFeverMult * hybridFeverMult
+                        } * anomaly.feverChargeMult * eventFeverMult * hybridFeverMult * (1.0f + treeFever.feverChargeMultAdd)
                         val nextHeat = (combo.heat + heatGain).coerceIn(0f, 1f)
                         val nowFever = nextHeat >= 0.72f
-                        val nextMult = 1.0 + nextHeat * 1.15 + (if (nowFever) 0.25 else 0.0)
+                        val nextMult = 1.0 + nextHeat * (1.15 + treeFever.comboCashBonus) + (if (nowFever) 0.25 + treeFever.feverDamageBonus else 0.0)
                         combo = ComboFeverState(
                             streakCount = nextStreak,
                             heat = nextHeat,
@@ -2759,10 +2760,12 @@ class BitHarvestViewModel(
             claimed = true
             contractsClaimedOnPlanet++
             hasUnsavedChanges = true
+            val contractMult = com.example.data.EvolutionCatalog.computeStats(state.save).contractCashMult
+            val finalCash = target.rewardCash * contractMult
             val updatedSave = state.save.copy(
-                cash = state.save.cash + target.rewardCash,
-                lifetimeEarnings = state.save.lifetimeEarnings + target.rewardCash,
-                totalEarningsAllTime = state.save.totalEarningsAllTime + target.rewardCash,
+                cash = state.save.cash + finalCash,
+                lifetimeEarnings = state.save.lifetimeEarnings + finalCash,
+                totalEarningsAllTime = state.save.totalEarningsAllTime + finalCash,
                 storedBitShards = state.save.storedBitShards + target.rewardShards.toDouble(),
                 quantumCores = state.save.quantumCores + target.rewardPrestige
             )
@@ -2775,7 +2778,7 @@ class BitHarvestViewModel(
             state.copy(
                 save = updatedSave,
                 contracts = remaining + replacement,
-                bannerMessage = "📜 CONTRATTO RISCOSSO! +${NumberFormatter.formatCash(target.rewardCash)} • +${target.rewardShards} 💎 • +${target.rewardPrestige} ⚡"
+                bannerMessage = "📜 CONTRATTO RISCOSSO! +${NumberFormatter.formatCash(finalCash)} • +${target.rewardShards} 💎 • +${target.rewardPrestige} ⚡"
             )
         }
         if (claimed) {

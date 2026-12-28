@@ -291,6 +291,8 @@ private fun BitHarvestMainShell(
                         viewModel.maybeShowOpeningPrologue()
                     },
                     onStartNewGame = {
+                        com.example.ui.screens.TutorialPrefs.reset(context)
+                        tutorialResetNonce++
                         viewModel.resetGameFromScratch()
                         renderer.resetView()
                         activeScreen = AppScreen.PLAYING

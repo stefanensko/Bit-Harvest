@@ -937,7 +937,7 @@ object GameCatalog {
         val totalCarrots = (5_000.0 * 1.22.pow(safeIdx)).coerceAtMost(1e15)
         val visualClusters = (5_400 + safeIdx * 1_050).coerceIn(5_400, 26_000)
         val baseHp = 9.5 * 2.35.pow(safeIdx)
-        val baseValue = 1.0 * 2.65.pow(safeIdx)
+        val baseValue = 0.80 * 2.30.pow(safeIdx)
         val prestigePerPct = (1.0 * 1.95.pow(safeIdx)).toLong().coerceAtLeast(1L)
         val fullClearBonus = (prestigePerPct * 45L).coerceAtLeast(15L)
 

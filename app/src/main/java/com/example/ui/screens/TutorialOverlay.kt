@@ -95,7 +95,7 @@ enum class WandTarget {
 
 object TutorialPrefs {
     private const val PREFS_NAME = "bitharvest_tutorial_prefs"
-    private const val KEY_DONE_V2 = "tutorial_3d_done_v4"
+    private const val KEY_DONE_V2 = "tutorial_3d_done_v5"
 
     fun isCompleted(context: Context): Boolean =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
