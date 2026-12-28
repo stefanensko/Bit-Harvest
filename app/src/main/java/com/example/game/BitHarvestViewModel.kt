@@ -2179,7 +2179,7 @@ class BitHarvestViewModel(
                 } else if (nextPlanet.hasBoss) {
                     "BENVENUTO SU ${nextPlanet.name.uppercase()} • PIANETA BOSS #${nextPlanet.planetNumber} (${nextPlanet.lonSectors}×${nextPlanet.latBands} Griglia)!"
                 } else {
-                    "BENVENUTO SU ${nextPlanet.name.uppercase()} • PIANETA #${nextPlanet.planetNumber} (${nextPlanet.lonSectors}×${nextPlanet.latBands} Griglia)!"
+                    "NUOVO MONDO: ${nextPlanet.name.uppercase()} • ${nextPlanet.subtitle} • #${nextPlanet.planetNumber}"
                 }
             )
         }

@@ -263,7 +263,6 @@ fun PlanetHudScreen(
 
             // Single-Slot Priority Contextual Status Bar (max ONE pill at a time — keeps the 3D planet 85%+ clear!)
             val activeBoss = uiState.bossState?.takeIf { it.active && !it.defeated }
-            val rareTarget = uiState.inspectedTarget?.takeIf { it.tier != CarrotTier.CLASSIC }
             when {
                 activeBoss != null -> {
                     BossBattlePlaque(boss = activeBoss)
@@ -301,11 +300,6 @@ fun PlanetHudScreen(
                 uiState.sectorCompletionEvent != null -> {
                     Box(modifier = Modifier.align(Alignment.CenterHorizontally)) {
                         SectorClearedPlaque(event = uiState.sectorCompletionEvent)
-                    }
-                }
-                rareTarget != null -> {
-                    Box(modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                        TargetCarrotPlaque(target = rareTarget)
                     }
                 }
                 uiState.bannerMessage != null -> {
@@ -813,6 +807,29 @@ private fun OrbitalTelemetryStrip(
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (cellDone) BioEmerald else ShardCyan,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+            // Carrot counter: uprooted vs still available on this planet
+            val totalCarrots = planet.totalCarrots
+            val uprooted = uiState.save.storedCarrots.coerceIn(0.0, totalCarrots)
+            Row(
+                modifier = Modifier.fillMaxWidth().testTag("hud_carrot_counter"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "🥕 Estirpate ${NumberFormatter.formatCompact(uprooted, 1)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HarvestAmber,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+                Text(
+                    text = "Rimaste ${NumberFormatter.formatCompact((totalCarrots - uprooted).coerceAtLeast(0.0), 1)} / ${NumberFormatter.formatCompact(totalCarrots, 1)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CrispFrost,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )

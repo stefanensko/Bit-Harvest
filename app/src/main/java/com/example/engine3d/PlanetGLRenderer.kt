@@ -644,6 +644,7 @@ class PlanetGLRenderer : GLSurfaceView.Renderer {
 
         // 7. 3D Harvest Sparks, Expanding Shockwave Rings & Crackling 3D Lightning Bolts!
         drawSparks(snap, scratchScaledRot)
+        drawCarrotHpBars(snap, scratchScaledRot, rScale)
         if (snap.shockwaves.isNotEmpty()) {
             drawShockwaveRings(snap, scratchScaledRot)
         }
@@ -1097,7 +1098,8 @@ class PlanetGLRenderer : GLSurfaceView.Renderer {
         }
 
         System.arraycopy(scaledRot, 0, modelMatrix, 0, 16)
-        Matrix.scaleM(modelMatrix, 0, 1.13f, 1.13f, 1.13f)
+        val atmoScale = spec.atmosphereScale
+        Matrix.scaleM(modelMatrix, 0, atmoScale, atmoScale, atmoScale)
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
 
         GLES20.glUseProgram(atmosProgram)
@@ -1598,6 +1600,106 @@ class PlanetGLRenderer : GLSurfaceView.Renderer {
         GLES20.glDepthMask(true)
     }
 
+    // Tiny health bars floating above every carrot that has been damaged (one batched draw call).
+    private var hpBarVbo = 0
+    private val hpBarData = FloatArray(MAX_HP_BARS * 12 * FLOATS_PER_UNLIT_VERT)
+    private val hpBarUploadBuf: FloatBuffer = ByteBuffer
+        .allocateDirect(hpBarData.size * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+
+    private fun drawCarrotHpBars(snap: PlanetRenderSnapshot, scaledRot: FloatArray, rScale: Float) {
+        val clusters = snap.clusters
+        if (clusters.isEmpty() || snap.bossState?.active == true) return
+        val rx = scratchRotCopy[0]; val ry = scratchRotCopy[4]; val rz = scratchRotCopy[8]
+        val ux = scratchRotCopy[1]; val uy = scratchRotCopy[5]; val uz = scratchRotCopy[9]
+        val m2 = scratchRotCopy[2]; val m6 = scratchRotCopy[6]; val m10 = scratchRotCopy[10]
+        val wn = carrotWorldNorm(rScale)
+
+        var o = 0
+        var bars = 0
+        var i = 0
+        val n = clusters.size
+        while (i < n && bars < MAX_HP_BARS) {
+            val c = clusters[i++]
+            if (!c.alive || c.hp >= c.maxHp * 0.999f) continue
+            if (m2 * c.nx + m6 * c.ny + m10 * c.nz < 0.14f) continue
+
+            val size = 0.056f * c.scale * wn
+            val rootR = c.surfaceR - 0.001f * wn
+            val lift = size * 0.56f + 0.012f * wn
+            val cx = c.nx * rootR + ux * lift
+            val cy = c.ny * rootR + uy * lift
+            val cz = c.nz * rootR + uz * lift
+            val halfW = size * 0.46f
+            val halfH = 0.0055f * wn
+            val frac = c.hpFraction.coerceIn(0f, 1f)
+
+            // dark backing plate
+            o = putBarQuad(o, cx, cy, cz, rx, ry, rz, ux, uy, uz, -halfW - halfH * 0.5f, halfW + halfH * 0.5f, halfH * 1.5f, 0.02f, 0.03f, 0.06f, 0.85f)
+            // fill: green -> amber -> red
+            val fr = if (frac > 0.5f) (1f - frac) * 2f else 1f
+            val fg = if (frac > 0.5f) 1f else frac * 2f
+            val right = -halfW + 2f * halfW * frac
+            o = putBarQuad(o, cx, cy, cz, rx, ry, rz, ux, uy, uz, -halfW, right, halfH, fr.coerceIn(0.15f, 1f), (fg * 0.9f + 0.1f).coerceIn(0f, 1f), 0.15f, 1f)
+            bars++
+        }
+        if (bars == 0) return
+
+        if (hpBarVbo == 0) {
+            hpBarVbo = genVbo()
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, hpBarVbo)
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, hpBarData.size * 4, null, GLES20.GL_DYNAMIC_DRAW)
+        } else {
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, hpBarVbo)
+        }
+        hpBarUploadBuf.position(0)
+        hpBarUploadBuf.put(hpBarData, 0, o)
+        hpBarUploadBuf.position(0)
+        GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, o * 4, hpBarUploadBuf)
+
+        GLES20.glUseProgram(batchProgram)
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDepthMask(false)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, scaledRot, 0)
+        GLES20.glUniformMatrix4fv(bMvpHandle, 1, false, mvpMatrix, 0)
+        val strideBytes = FLOATS_PER_UNLIT_VERT * 4
+        GLES20.glEnableVertexAttribArray(bPosHandle)
+        GLES20.glVertexAttribPointer(bPosHandle, 3, GLES20.GL_FLOAT, false, strideBytes, 0)
+        GLES20.glEnableVertexAttribArray(bColHandle)
+        GLES20.glVertexAttribPointer(bColHandle, 4, GLES20.GL_FLOAT, false, strideBytes, 3 * 4)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, bars * 12)
+        GLES20.glDisableVertexAttribArray(bPosHandle)
+        GLES20.glDisableVertexAttribArray(bColHandle)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glDepthMask(true)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+    }
+
+    private fun putBarQuad(
+        start: Int,
+        cx: Float, cy: Float, cz: Float,
+        rx: Float, ry: Float, rz: Float,
+        ux: Float, uy: Float, uz: Float,
+        xl: Float, xr: Float, h: Float,
+        r: Float, g: Float, b: Float, a: Float
+    ): Int {
+        var o = start
+        val d = hpBarData
+        val blx = cx + rx * xl - ux * h; val bly = cy + ry * xl - uy * h; val blz = cz + rz * xl - uz * h
+        val brx = cx + rx * xr - ux * h; val bry = cy + ry * xr - uy * h; val brz = cz + rz * xr - uz * h
+        val tlx = cx + rx * xl + ux * h; val tly = cy + ry * xl + uy * h; val tlz = cz + rz * xl + uz * h
+        val trx = cx + rx * xr + ux * h; val try_ = cy + ry * xr + uy * h; val trz = cz + rz * xr + uz * h
+        o = putUnlitVert(d, o, blx, bly, blz, r, g, b, a)
+        o = putUnlitVert(d, o, brx, bry, brz, r, g, b, a)
+        o = putUnlitVert(d, o, trx, try_, trz, r, g, b, a)
+        o = putUnlitVert(d, o, blx, bly, blz, r, g, b, a)
+        o = putUnlitVert(d, o, trx, try_, trz, r, g, b, a)
+        o = putUnlitVert(d, o, tlx, tly, tlz, r, g, b, a)
+        return o
+    }
+
     /** Renders expanding or imploding 3D concentric shockwave rings across the planet surface! */
     private fun drawShockwaveRings(snap: PlanetRenderSnapshot, scaledRot: FloatArray) {
         val waves = snap.shockwaves
@@ -1827,43 +1929,13 @@ class PlanetGLRenderer : GLSurfaceView.Renderer {
      * (Ametista-V, Satoshi Core, Nebula-VII, Hyperion-IX) using the pre-built ringVbo with zero extra allocations.
      */
     private fun drawBiomePlanetaryRing(spec: PlanetSpec, scaledRot: FloatArray, time: Float) {
-        val style = spec.musicThemeId % 9
-        if (style != 0 && style != 4 && style != 5 && style != 6 && style != 8) return
-
-        val tiltDeg: Float
-        val tiltAxisZ: Float
-        val innerR: Float
-        val outerR: Float
-        val r1: Float; val g1: Float; val b1: Float
-        val r2: Float; val g2: Float; val b2: Float
-
-        when (style) {
-            0 -> { // Viridia Prime: iconic delicate golden-amber + luminous cyan-blue orbital ring matching start hero!
-                tiltDeg = -28f; tiltAxisZ = 0.42f; innerR = 1.44f; outerR = 1.58f
-                r1 = 1.00f; g1 = 0.80f; b1 = 0.30f
-                r2 = 0.32f; g2 = 0.86f; b2 = 1.00f
-            }
-            4 -> { // Ametista-V: radiant crystalline amethyst double rings
-                tiltDeg = 22f; tiltAxisZ = 0.28f; innerR = 1.44f; outerR = 1.62f
-                r1 = 0.78f; g1 = 0.46f; b1 = 1.00f
-                r2 = 0.96f; g2 = 0.68f; b2 = 1.00f
-            }
-            5 -> { // Satoshi Core: sleek emerald-gold orbital data halo (sits outside Prestige 5 ring at 1.34)
-                tiltDeg = -18f; tiltAxisZ = -0.24f; innerR = 1.50f; outerR = 1.66f
-                r1 = 0.20f; g1 = 0.94f; b1 = 0.72f
-                r2 = 0.98f; g2 = 0.82f; b2 = 0.26f
-            }
-            6 -> { // Nebula-VII: vivid bi-chromatic magenta + cyan cosmic dust bands
-                tiltDeg = 31f; tiltAxisZ = 0.42f; innerR = 1.46f; outerR = 1.68f
-                r1 = 0.94f; g1 = 0.34f; b1 = 0.78f
-                r2 = 0.24f; g2 = 0.92f; b2 = 0.96f
-            }
-            else -> { // Hyperion-IX (8): blazing solar corona rings
-                tiltDeg = -24f; tiltAxisZ = 0.32f; innerR = 1.44f; outerR = 1.66f
-                r1 = 1.00f; g1 = 0.66f; b1 = 0.16f
-                r2 = 1.00f; g2 = 0.38f; b2 = 0.10f
-            }
-        }
+        val ring = spec.ring ?: return
+        val tiltDeg = ring.tiltDeg
+        val tiltAxisZ = ring.tiltAxisZ
+        val innerR = ring.innerR
+        val outerR = ring.outerR
+        val r1 = ring.colorA[0]; val g1 = ring.colorA[1]; val b1 = ring.colorA[2]
+        val r2 = ring.colorB[0]; val g2 = ring.colorB[1]; val b2 = ring.colorB[2]
 
         GLES20.glUseProgram(solidProgram)
         GLES20.glDepthMask(false)
@@ -2162,6 +2234,7 @@ class PlanetGLRenderer : GLSurfaceView.Renderer {
         private const val MAX_DIRTY_QUEUE = 512
         private const val MAX_UPROOTED_POPS = 36
         private const val MAX_SPARKS = 72
+        private const val MAX_HP_BARS = 360
         private const val MAX_LIGHTNING_ARCS = 28
         private const val SEGMENTS_PER_ARC = 6
         private const val MAX_SHOCKWAVES = 16

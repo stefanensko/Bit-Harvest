@@ -233,6 +233,16 @@ data class PlanetBossSpec(
     val shieldColor: FloatArray
 )
 
+/** Procedural orbital ring (optional) that makes a world instantly recognisable. */
+data class PlanetRingSpec(
+    val tiltDeg: Float,
+    val tiltAxisZ: Float,
+    val innerR: Float,
+    val outerR: Float,
+    val colorA: FloatArray,
+    val colorB: FloatArray
+)
+
 data class PlanetSpec(
     val index: Int,
     val name: String,
@@ -255,7 +265,9 @@ data class PlanetSpec(
     val atmosphereColor: FloatArray,
     val geologySeed: Float,
     val musicThemeId: Int,
-    val boss: PlanetBossSpec? = null
+    val boss: PlanetBossSpec? = null,
+    val ring: PlanetRingSpec? = null,
+    val atmosphereScale: Float = 1.13f
 ) {
     val planetNumber: Int get() = index + 1
     val totalGridCells: Int get() = lonSectors * latBands
@@ -868,7 +880,9 @@ object GameCatalog {
             atmosphereColor = st.atmosphere,
             geologySeed = st.geologySeed,
             musicThemeId = st.musicThemeId,
-            boss = base.boss?.copy(coreColor = st.vein, shieldColor = st.atmosphere)
+            boss = base.boss?.copy(coreColor = st.vein, shieldColor = st.atmosphere),
+            ring = st.ring,
+            atmosphereScale = st.atmosphereScale
         )
         planetCache[key] = spec
         return spec

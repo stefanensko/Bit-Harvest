@@ -20,7 +20,9 @@ data class ProceduralPlanetStyle(
     val vein: FloatArray,
     val atmosphere: FloatArray,
     val geologySeed: Float,
-    val musicThemeId: Int
+    val musicThemeId: Int,
+    val ring: PlanetRingSpec?,
+    val atmosphereScale: Float
 )
 
 enum class PlanetArchetype(
@@ -75,7 +77,19 @@ object ProceduralWorlds {
             vein = hsv(glowHue, 0.75f, 1f),
             atmosphere = hsv(atmoHue, 0.60f, 1f),
             geologySeed = 1f + rng.nextFloat() * 60f,
-            musicThemeId = rng.nextInt(9)
+            musicThemeId = rng.nextInt(9),
+            ring = if (rng.nextFloat() < 0.55f) {
+                val inner = rng.range(1.38f..1.60f)
+                PlanetRingSpec(
+                    tiltDeg = rng.range(-35f..35f),
+                    tiltAxisZ = rng.range(-0.45f..0.45f),
+                    innerR = inner,
+                    outerR = inner + rng.range(0.10f..0.30f),
+                    colorA = hsv(glowHue, rng.range(0.45f..0.85f), 1f),
+                    colorB = hsv((glowHue + rng.range(30f..140f)) % 360f, rng.range(0.40f..0.80f), 1f)
+                )
+            } else null,
+            atmosphereScale = rng.range(1.08f..1.20f)
         )
     }
 
