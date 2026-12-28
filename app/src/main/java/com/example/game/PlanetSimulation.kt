@@ -570,6 +570,11 @@ object PlanetWorldGenerator {
             val surfR = PlanetTopography.surfaceRadius(nx, ny, nz, spec)
             val roll = rng.nextFloat()
 
+            val anomaly = spec.anomaly
+            val adjustedRoll = if (anomaly == com.example.data.PlanetAnomaly.EXOTIC_BLOOM) {
+                (roll * 0.68f).coerceIn(0f, 0.999f)
+            } else roll
+
             // Distinct per-planet biome carrot flora + strict progressive rarity unlock per planet!
             val tier = when (dailyRule) {
                 DailyChallengeRule.PLASMA_STORM -> when {
@@ -586,9 +591,18 @@ object PlanetWorldGenerator {
                     roll < 0.62f -> CarrotTier.TWIN
                     else -> CarrotTier.CLASSIC
                 }
-                else -> pickBiomeCarrotTier(planetIdx, biomeId, roll, doctrine)
+                else -> {
+                    if (anomaly == com.example.data.PlanetAnomaly.MAGNETIC_STORM &&
+                        planetIdx >= CarrotTier.LIGHTNING.minPlanetIndex &&
+                        roll < 0.20f
+                    ) {
+                        CarrotTier.LIGHTNING
+                    } else {
+                        pickBiomeCarrotTier(planetIdx, biomeId, adjustedRoll, doctrine)
+                    }
+                }
             }
-            val maxHp = (spec.baseCarrotHp * tier.hpMultiplier * midasHpMult).toFloat().coerceAtLeast(1f)
+            val maxHp = (spec.baseCarrotHp * tier.hpMultiplier * midasHpMult * anomaly.carrotHpMult).toFloat().coerceAtLeast(1f)
             val scale = tier.baseScale * (0.90f + rng.nextFloat() * 0.20f)
             val cellIdx = PlanetTopography.gridCellIndex(nx, ny, nz, spec.lonSectors, spec.latBands)
 

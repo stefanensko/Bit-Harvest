@@ -138,6 +138,7 @@ fun PlanetHudScreen(
     onCameraSectorChanged: (Int) -> Unit,
     onSetBuyQuantity: (BuyQuantity) -> Unit,
     onPurchaseUpgrade: (String) -> Unit,
+    onExecutePrestige: () -> Unit = {},
     onChallengeBoss: () -> Unit,
     onAdvancePlanet: () -> Unit,
     onActivateSkill: (ActiveSkillType) -> Unit,
@@ -148,8 +149,7 @@ fun PlanetHudScreen(
     onOpenPrestige: () -> Unit,
     onBackToStart: () -> Unit
 ) {
-    var selectedGroup by rememberSaveable { mutableStateOf(UpgradeGroup.ATTACK) }
-    val groupUpgrades = GameCatalog.upgradesByGroup[selectedGroup].orEmpty()
+    var openTreeBranch by remember { mutableStateOf<com.example.data.EvolutionBranch?>(null) }
 
     Box(
         modifier = Modifier
@@ -266,6 +266,31 @@ fun PlanetHudScreen(
             when {
                 activeBoss != null -> {
                     BossBattlePlaque(boss = activeBoss)
+                }
+                uiState.isOverdriveActive -> {
+                    Box(modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        TactileGamePlaque(
+                            cornerRadius = 50.dp,
+                            topColor = Color(0xFF472504),
+                            bottomColor = Color(0xFF241102),
+                            accentRim = GoldJackpot
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = GoldJackpot, modifier = Modifier.size(15.dp))
+                                Text(
+                                    text = "HYPER-OVERDRIVE ${NumberFormatter.formatMultiplier(com.example.data.EvolutionCatalog.overdriveMultiplier(uiState.save))} • ${uiState.overdriveRemainingSec.toInt()}s",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = GoldJackpot,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
                 uiState.goldenMeteor != null -> {
                     Box(modifier = Modifier.align(Alignment.CenterHorizontally)) {
@@ -398,159 +423,114 @@ fun PlanetHudScreen(
                 save = uiState.save,
                 skills = uiState.activeSkills,
                 onActivateSkill = onActivateSkill,
-                onSelectSkillsTab = { selectedGroup = UpgradeGroup.SKILLS }
+                onSelectSkillsTab = { openTreeBranch = com.example.data.EvolutionBranch.LASER }
             )
 
-            // Solid Opaque Full-Width 4-Section Switcher: [LASER] [ROVER] [ECON.] [ABIL.] + [x1]
+            // Sleek 4-Branch Evolution Tree Dock (gives the 3D planet maximum breathing room!)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("direct_upgrade_strip"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                UpgradeGroup.entries.forEach { group ->
-                    val selected = selectedGroup == group
-                    val hasAffordable = GameCatalog.upgradesByGroup[group].orEmpty().any { spec ->
-                        val lvl = uiState.save.upgradeLevel(spec.id)
-                        val (qty, cost) = GameCatalog.calculateBulkPurchase(spec, lvl, uiState.save.cash, uiState.buyQuantity)
-                        lvl < spec.maxLevel && qty > 0 && uiState.save.cash >= cost
+                com.example.data.EvolutionBranch.entries.forEach { branch ->
+                    val hasAffordable = com.example.data.EvolutionCatalog.canAffordAnyInBranch(uiState.save, branch) ||
+                        (branch == com.example.data.EvolutionBranch.PRESTIGE && uiState.canPrestigeNow)
+                    val (label, sub, accent) = when (branch) {
+                        com.example.data.EvolutionBranch.LASER -> Triple("LASER", "Albero", HarvestAmber)
+                        com.example.data.EvolutionBranch.FLEET -> Triple("FLOTTA", "Albero", BioEmerald)
+                        com.example.data.EvolutionBranch.MUTATIONS -> Triple("MUTAZ.", "💎 ${NumberFormatter.formatCompact(uiState.save.storedBitShards, 0)}", ShardCyan)
+                        com.example.data.EvolutionBranch.PRESTIGE -> Triple(
+                            "PRESTIGIO",
+                            if (uiState.canPrestigeNow) "+${NumberFormatter.formatCompact(uiState.pendingPrestigePoints.toDouble(), 0)} ⚡" else "⚡ ${NumberFormatter.formatCompact(uiState.save.quantumCores.toDouble(), 0)}",
+                            GoldJackpot
+                        )
                     }
-                    val (label, accent, icon) = when (group) {
-                        UpgradeGroup.ATTACK -> Triple("LASER", HarvestAmber, Icons.Filled.Bolt)
-                        UpgradeGroup.AUTOMATION -> Triple("ROVER", BioEmerald, Icons.Filled.PrecisionManufacturing)
-                        UpgradeGroup.ECONOMY -> Triple("ECON.", GoldJackpot, Icons.Filled.MonetizationOn)
-                        UpgradeGroup.SKILLS -> Triple("ABIL.", ShardCyan, Icons.Filled.AutoAwesome)
+                    val icon = when (branch) {
+                        com.example.data.EvolutionBranch.LASER -> Icons.Filled.Bolt
+                        com.example.data.EvolutionBranch.FLEET -> Icons.Filled.PrecisionManufacturing
+                        com.example.data.EvolutionBranch.MUTATIONS -> Icons.Filled.AutoAwesome
+                        com.example.data.EvolutionBranch.PRESTIGE -> Icons.Filled.Stars
                     }
-                    val selectedFill = when (group) {
-                        UpgradeGroup.ATTACK -> Color(0xFF2D1D0D)
-                        UpgradeGroup.AUTOMATION -> Color(0xFF0D291E)
-                        UpgradeGroup.ECONOMY -> Color(0xFF2B230B)
-                        UpgradeGroup.SKILLS -> Color(0xFF0E263A)
-                    }
-                    val tabShape = RoundedCornerShape(10.dp)
+                    val cardShape = RoundedCornerShape(13.dp)
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
-                            .clip(tabShape)
-                            .background(if (selected) selectedFill else Color(0xFF131C2E))
+                            .height(58.dp)
+                            .clip(cardShape)
+                            .background(if (hasAffordable) accent.copy(alpha = 0.16f) else Color(0xFF111A2C))
                             .border(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) accent else Color(0xFF2A3B5C),
-                                shape = tabShape
+                                width = if (hasAffordable) 1.5.dp else 1.dp,
+                                color = if (hasAffordable) accent else Color(0xFF283959),
+                                shape = cardShape
                             )
-                            .clickable { selectedGroup = group }
-                            .testTag("tab_${group.name.lowercase()}"),
+                            .clickable { openTreeBranch = branch }
+                            .testTag("tree_${branch.name.lowercase()}"),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (selected) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .fillMaxWidth(0.55f)
-                                    .height(2.5.dp)
-                                    .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
-                                    .background(accent)
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.padding(horizontal = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp)
                         ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = if (selected) accent else MutedSage,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = WarmParchmentText,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) WarmParchmentText else CrispFrost.copy(alpha = 0.85f),
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                text = sub,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (hasAffordable) accent else MutedSage,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (!selected && hasAffordable) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(BioEmerald)
-                                )
-                            }
+                        }
+                        if (hasAffordable) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 5.dp, end = 5.dp)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(accent)
+                            )
                         }
                     }
                 }
-
-                // Compact Solid Opaque x1 / x5 / x10 / Max Multiplier Pill
-                val nextQty = when (uiState.buyQuantity) {
-                    BuyQuantity.X1 -> BuyQuantity.X5
-                    BuyQuantity.X5 -> BuyQuantity.X10
-                    BuyQuantity.X10 -> BuyQuantity.MAX
-                    BuyQuantity.MAX -> BuyQuantity.X1
-                }
-                val qtyShape = RoundedCornerShape(10.dp)
-                Box(
-                    modifier = Modifier
-                        .height(48.dp)
-                        .widthIn(min = 50.dp)
-                        .clip(qtyShape)
-                        .background(Color(0xFF0E2738))
-                        .border(1.3.dp, ShardCyan, qtyShape)
-                        .clickable { onSetBuyQuantity(nextQty) }
-                        .testTag("cycle_buy_qty_button")
-                        .padding(horizontal = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = uiState.buyQuantity.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ShardCyan,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1
-                    )
-                }
             }
+        }
 
-            // Compact Solid Opaque Upgrade Cards (74dp tall, 100% opaque high-contrast!)
-            if (groupUpgrades.size > 3) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .testTag("direct_upgrade_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    groupUpgrades.forEach { spec ->
-                        SciFiUpgradeCard(
-                            spec = spec,
-                            uiState = uiState,
-                            onBuy = { onPurchaseUpgrade(spec.id) },
-                            modifier = Modifier.width(108.dp)
-                        )
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("direct_upgrade_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    groupUpgrades.forEach { spec ->
-                        SciFiUpgradeCard(
-                            spec = spec,
-                            uiState = uiState,
-                            onBuy = { onPurchaseUpgrade(spec.id) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
+        openTreeBranch?.let { branch ->
+            EvolutionTreeDialog(
+                initialBranch = branch,
+                uiState = uiState,
+                onPurchaseNode = onPurchaseUpgrade,
+                onSetBuyQuantity = onSetBuyQuantity,
+                onExecutePrestige = {
+                    onExecutePrestige()
+                    openTreeBranch = null
+                },
+                onDismiss = { openTreeBranch = null }
+            )
         }
     }
 }
@@ -811,23 +791,41 @@ private fun OrbitalTelemetryStrip(
                     maxLines = 1
                 )
             }
-            // Carrot counter: uprooted vs still available on this planet
+            // Carrot counter + Procedural Planet Anomaly badge
             val totalCarrots = planet.totalCarrots
             val uprooted = uiState.save.storedCarrots.coerceIn(0.0, totalCarrots)
+            val anom = planet.anomaly
+            val anomColor = Color(anom.accentHex)
             Row(
                 modifier = Modifier.fillMaxWidth().testTag("hud_carrot_counter"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "🥕 Estirpate ${NumberFormatter.formatCompact(uprooted, 1)}",
+                    text = "🥕 ${NumberFormatter.formatCompact(uprooted, 1)} / ${NumberFormatter.formatCompact(totalCarrots, 1)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = HarvestAmber,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1
                 )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(anomColor.copy(alpha = 0.16f))
+                        .border(0.8.dp, anomColor.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = anom.shortBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = anomColor,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 9.5.sp,
+                        maxLines = 1
+                    )
+                }
                 Text(
-                    text = "Rimaste ${NumberFormatter.formatCompact((totalCarrots - uprooted).coerceAtLeast(0.0), 1)} / ${NumberFormatter.formatCompact(totalCarrots, 1)}",
+                    text = "Rim. ${NumberFormatter.formatCompact((totalCarrots - uprooted).coerceAtLeast(0.0), 1)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = CrispFrost,
                     fontWeight = FontWeight.Bold,

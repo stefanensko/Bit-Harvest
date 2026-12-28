@@ -73,8 +73,10 @@ data class BitHarvestUiState(
     val offlineReport: OfflineEarningsReport? = null,
     val pendingDoctrineChoice: Boolean = false,
     val dailyChallenge: DailyChallengeState = DailyChallengeState(),
+    val overdriveRemainingSec: Float = 0f,
     val bannerMessage: String? = null
 ) {
+    val isOverdriveActive: Boolean get() = overdriveRemainingSec > 0.05f
     val totalRelicBonus: Double
         get() = relics.sumOf { it.bonusMultiplier }
 
@@ -167,6 +169,7 @@ class BitHarvestViewModel(
     private var clustersVersionCounter = 1L
     private var completedGridVersionCounter = 1L
     private var popupIdCounter = 1L
+    private var planetImplosionFiredGenId = -1L
     private var sectorEventIdCounter = 1L
     private var meteorIdCounter = 1L
 
@@ -778,18 +781,28 @@ class BitHarvestViewModel(
                 )
             }
 
+            val anomaly = planet.anomaly
+            var overdriveSec = (current.overdriveRemainingSec - dt).coerceAtLeast(0f)
+            val overdriveMult = if (overdriveSec > 0.05f) com.example.data.EvolutionCatalog.overdriveMultiplier(save) else 1.0
+            val aoeFuryMult = com.example.data.EvolutionCatalog.aoeFuryMultiplier(save)
+            val maxChainDepth = com.example.data.EvolutionCatalog.maxChainDepth(save)
+            val chainDmgBonus = com.example.data.EvolutionCatalog.chainDamageBonus(save)
+            val anomalyMastery = com.example.data.EvolutionCatalog.anomalyMasteryMult(save)
+
             val midasCashMult = if (doctrine == ExpeditionDoctrine.MIDAS) 2.40 else 1.0
             val magnetLvl = GameCatalog.skillLevel(save, ActiveSkillType.SOLAR_MAGNET)
             val overclockLvl = GameCatalog.skillLevel(save, ActiveSkillType.SWARM_OVERCLOCK)
             val magnetCashMult = if (skills.isMagnetActive) GameCatalog.magnetCashMult(magnetLvl) else 1.0
             val valuePerCarrot = PlanetWorldGenerator.carrotCashValue(save, planet, relicBonusSum, surgeMult) *
-                codexMult * (1.0 + (combo.multiplier - 1.0) * 0.65) * midasCashMult * magnetCashMult
+                codexMult * (1.0 + (combo.multiplier - 1.0) * 0.65) * midasCashMult * magnetCashMult *
+                anomaly.carrotValueMult * anomalyMastery * overdriveMult
             val cellBonusMult = GameCatalog.sectorBonusMultiplier(save.upgradeLevel(GameCatalog.UP_SECTOR_BONUS))
-            val baseDamage = GameCatalog.effectiveGlobalDamage(save, relicBonusSum) * codexMult * combo.multiplier
+            val baseDamage = GameCatalog.effectiveGlobalDamage(save, relicBonusSum) * codexMult * combo.multiplier * overdriveMult
             val manualLaserDamage = baseDamage *
                 (if (doctrine == ExpeditionDoctrine.SWARM) 0.80 else 1.0) *
                 (if (dailyActiveRule == DailyChallengeRule.PRECISION_CRIT) 1.40 else 1.0)
             val critChance = (GameCatalog.critChance(save.upgradeLevel(GameCatalog.UP_CRIT)) +
+                anomaly.bonusCritChance +
                 (if (doctrine == ExpeditionDoctrine.MIDAS) 0.25f else 0f) +
                 (if (dailyActiveRule == DailyChallengeRule.PRECISION_CRIT) 0.50f else 0f)).coerceAtMost(0.95f)
             val critMult = maxOf(
@@ -798,15 +811,17 @@ class BitHarvestViewModel(
             )
             val baseRadiusRad = GameCatalog.harvestRadiusRadians(save.upgradeLevel(GameCatalog.UP_RADIUS))
             val magnetRadMult = if (skills.isMagnetActive) GameCatalog.magnetRadiusMult(magnetLvl) else 1.0f
+            val overdriveRadMult = if (overdriveSec > 0.05f) 1.25f else 1.0f
             val radiusRad = (baseRadiusRad *
-                magnetRadMult *
-                (if (dailyActiveRule == DailyChallengeRule.PRECISION_CRIT) 0.58f else 1.0f)).coerceIn(0.045f, 0.52f)
+                magnetRadMult * overdriveRadMult *
+                (if (dailyActiveRule == DailyChallengeRule.PRECISION_CRIT) 0.58f else 1.0f)).coerceIn(0.045f, 0.55f)
 
             val doctrineFleetSpeed = if (doctrine == ExpeditionDoctrine.SWARM) 2.0 else 1.0
             val dailyFleetSpeed = if (dailyActiveRule == DailyChallengeRule.SWARM_TURBO) 2.5 else 1.0
             val overclockSpeedMult = if (skills.isOverclockActive) GameCatalog.overclockSpeedMult(overclockLvl) else 1.0
             val workerSpeed = GameCatalog.workerSpeedMultiplier(save.upgradeLevel(GameCatalog.UP_SPEED)) *
-                (1.0 + save.upgradeLevel(GameCatalog.PT_SWARM_DRIVE) * 0.20) *
+                (1.0 + save.upgradeLevel(GameCatalog.PT_SWARM_DRIVE) * 0.18) *
+                anomaly.roverSpeedMult *
                 doctrineFleetSpeed * dailyFleetSpeed * overclockSpeedMult
 
             val doctrineFleetDmg = if (doctrine == ExpeditionDoctrine.SWARM) 1.55 else 1.0
@@ -953,19 +968,21 @@ class BitHarvestViewModel(
 
             var inspected: TargetInspectInfo? = null
 
-            // Helper to deal real HP damage + Chilled fragility + Unique On-Harvest Species Powers!
+            // Helper to deal real HP damage + Chilled fragility + Unique On-Harvest Species Powers & Chain Detonations!
             fun damageCluster(
                 c: CarrotCluster,
                 rawDmg: Double,
                 isPlayerLaser: Boolean,
                 allowPopup: Boolean,
-                triggerAbility: Boolean = true
+                triggerAbility: Boolean = true,
+                chainDepth: Int = 0
             ) {
                 if (!c.alive || rawDmg <= 0.0) return
                 val isCrit = Random.nextFloat() < critChance
                 val prestige2Bonus = if (isPlayerLaser && save.hardForkCount >= 2L && c.tier != CarrotTier.CLASSIC) 1.5 else 1.0
                 val chilledFragileBonus = if (c.chilled) (if (doctrine == ExpeditionDoctrine.CRYO) 2.00 else 1.50) else 1.0
-                val finalDmg = rawDmg * (if (isCrit) critMult else 1.0) * prestige2Bonus * chilledFragileBonus
+                val chainMult = if (chainDepth > 0) aoeFuryMult * chainDmgBonus else 1.0
+                val finalDmg = rawDmg * (if (isCrit) critMult else 1.0) * prestige2Bonus * chilledFragileBonus * chainMult
                 val prevFrac = c.hpFraction
 
                 c.hp = (c.hp - finalDmg.toFloat()).coerceAtLeast(0f)
@@ -1016,7 +1033,7 @@ class BitHarvestViewModel(
                     codexDelta[c.tier.ordinal]++
 
                     // Launch illustrated flying uprooted carrot pop-out animation (capped for 60fps!)
-                    if (uprootedPops.size < 34) {
+                    if (uprootedPops.size < 36) {
                         uprootedPops.add(
                             UprootedCarrotPop(
                                 nx = c.nx,
@@ -1024,14 +1041,14 @@ class BitHarvestViewModel(
                                 nz = c.nz,
                                 surfaceR = c.surfaceR,
                                 tier = c.tier,
-                                scale = c.scale,
+                                scale = c.scale * (if (overdriveSec > 0.05f) 1.18f else 1f),
                                 spinSeed = c.yaw,
                                 life = 1f
                             )
                         )
                     }
 
-                    // Build Chain Fever Combo on active 1-finger laser harvests (TWIN counts x2!)
+                    // Build Chain Fever Combo & Hyper-Overdrive at 100% heat!
                     if (isPlayerLaser) {
                         comboIdleSec = 0f
                         val wasFever = combo.isFever
@@ -1046,7 +1063,7 @@ class BitHarvestViewModel(
                             CarrotTier.VOID, CarrotTier.PLASMA -> 0.10f
                             CarrotTier.TWIN -> 0.075f
                             else -> 0.052f
-                        }
+                        } * anomaly.feverChargeMult
                         val nextHeat = (combo.heat + heatGain).coerceIn(0f, 1f)
                         val nowFever = nextHeat >= 0.72f
                         val nextMult = 1.0 + nextHeat * 1.15 + (if (nowFever) 0.25 else 0.0)
@@ -1056,15 +1073,40 @@ class BitHarvestViewModel(
                             multiplier = nextMult,
                             isFever = nowFever
                         )
-                        if (!wasFever && nowFever) {
+                        if (nextHeat >= 0.999f && overdriveSec <= 0.05f) {
+                            overdriveSec = com.example.data.EvolutionCatalog.overdriveDurationSec(save)
+                            val odMult = com.example.data.EvolutionCatalog.overdriveMultiplier(save)
+                            addShockwave(c.nx, c.ny, c.nz, c.surfaceR, maxRadius = 0.50f, r = 1.0f, g = 0.85f, b = 0.20f)
+                            triggerRareHaptic = true
+                            forceUiPublish = true
+                            tickSfx = GameSfx.UPGRADE_BUY
+                            banner = "🔥 HYPER-OVERDRIVE! ${NumberFormatter.formatMultiplier(odMult)} DANNO & CREDITI (${overdriveSec.toInt()}s)!"
+                        } else if (!wasFever && nowFever) {
                             triggerRareHaptic = true
                             forceUiPublish = true
                             banner = "FEVER LASER ATTIVO! ${NumberFormatter.formatMultiplier(nextMult)} Danno & Crediti!"
                         }
                     }
 
-                    // UNIQUE ON-HARVEST SPECIAL ABILITY + RICH 3D VFX PER CARROT RARITY!
-                    if (triggerAbility) {
+                    // Bonus Bit-Shard drop chance from MUT_SHARD_LUCK mutation on any special carrot!
+                    if (c.tier != CarrotTier.CLASSIC && c.tier != CarrotTier.TWIN) {
+                        val shardLuck = com.example.data.EvolutionCatalog.extraShardChance(save)
+                        if (shardLuck > 0f && Random.nextFloat() < shardLuck) {
+                            save = save.copy(storedBitShards = save.storedBitShards + 1.0)
+                            if (isPlayerLaser) {
+                                addPopup(c.nx, c.ny, c.nz, 0.0, isCrit = true, isBoss = false, customText = "+1 💎 SHARD!")
+                            }
+                        }
+                    }
+
+                    // UNIQUE ON-HARVEST SPECIAL ABILITY + CHAIN DETONATIONS!
+                    val canTriggerChain = (triggerAbility || (chainDepth > 0 && chainDepth <= maxChainDepth))
+                    val nextChainDepth = chainDepth + 1
+                    val allowNextChain = nextChainDepth <= maxChainDepth
+                    if (canTriggerChain && c.tier != CarrotTier.CLASSIC) {
+                        if (chainDepth > 0) {
+                            addPopup(c.nx, c.ny, c.nz, 0.0, isCrit = true, isBoss = false, customText = "CATENA ×${chainDepth + 1}!")
+                        }
                         when (c.tier) {
                             CarrotTier.TWIN -> {
                                 // Non Comune: strikes 1 adjacent carrot with a quick golden-orange twin slash
@@ -1075,7 +1117,7 @@ class BitHarvestViewModel(
                                         1.0f, 0.54f, 0.14f, life = 0.65f
                                     )
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.03f, 1.0f, 0.58f, 0.18f, 2)
-                                    damageCluster(nb, baseDamage * 1.15, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    damageCluster(nb, baseDamage * 1.15, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
                                 }
                             }
                             CarrotTier.LIGHTNING -> {
@@ -1105,7 +1147,7 @@ class BitHarvestViewModel(
                                     }
                                     prevX = nb.nx; prevY = nb.ny; prevZ = nb.nz; prevR = nb.surfaceR
                                     zapped++
-                                    damageCluster(nb, chainDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    damageCluster(nb, chainDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.04f, 1.0f, 0.94f, 0.28f, 3)
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.03f, 0.28f, 0.92f, 1.0f, 2)
                                 }
@@ -1125,7 +1167,7 @@ class BitHarvestViewModel(
                                 forEachNearbyAlive(c, radiusRadLocal = cryoRadius, maxTargets = cryoTargets) { nb ->
                                     nb.chilled = true
                                     chilledCount++
-                                    damageCluster(nb, nb.maxHp * 0.25, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    damageCluster(nb, nb.maxHp * 0.25, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.03f, 0.26f, 0.94f, 1.0f, 2)
                                 }
                                 if (chilledCount > 0 && isPlayerLaser) {
@@ -1143,7 +1185,7 @@ class BitHarvestViewModel(
                                         nb.nx, nb.ny, nb.nz, nb.surfaceR,
                                         0.96f, 0.26f, 1.0f, life = 0.92f
                                     )
-                                    damageCluster(nb, baseDamage * 1.70, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    damageCluster(nb, baseDamage * 1.70, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.04f, 0.96f, 0.30f, 1.0f, 3)
                                 }
                                 if (zapped > 0 && isPlayerLaser) {
@@ -1165,7 +1207,7 @@ class BitHarvestViewModel(
                                         )
                                     }
                                     val voidDmg = maxOf(baseDamage * 1.35, nb.maxHp * 0.22)
-                                    damageCluster(nb, voidDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    damageCluster(nb, voidDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.03f, 0.72f, 0.30f, 1.0f, 2)
                                 }
                                 if (pulled > 0 && isPlayerLaser) {
@@ -1176,7 +1218,7 @@ class BitHarvestViewModel(
                                 // Mitica: Anello Solare — radiant golden solar blast wave + burns 6 nearby carrots!
                                 addShockwave(c.nx, c.ny, c.nz, c.surfaceR, maxRadius = 0.32f, r = 1.0f, g = 0.72f, b = 0.16f)
                                 forEachNearbyAlive(c, radiusRadLocal = 0.36f, maxTargets = 6) { nb ->
-                                    damageCluster(nb, baseDamage * 1.50, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    damageCluster(nb, baseDamage * 1.50, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.04f, 1.0f, 0.74f, 0.18f, 3)
                                 }
                                 if (isPlayerLaser) {
@@ -1199,7 +1241,7 @@ class BitHarvestViewModel(
                                 val magmaDmg = maxOf(baseDamage * 1.55, c.maxHp * 0.35)
                                 forEachNearbyAlive(c, radiusRadLocal = 0.36f, maxTargets = 7) { nb ->
                                     burned++
-                                    damageCluster(nb, magmaDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    damageCluster(nb, magmaDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.04f, 1.0f, 0.38f, 0.10f, 3)
                                 }
                                 if (burned > 0 && isPlayerLaser) {
@@ -1213,7 +1255,7 @@ class BitHarvestViewModel(
                                 var corroded = 0
                                 forEachNearbyAlive(c, radiusRadLocal = 0.40f, maxTargets = 8) { nb ->
                                     corroded++
-                                    damageCluster(nb, nb.maxHp * 0.32, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    damageCluster(nb, nb.maxHp * 0.32, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.035f, 0.62f, 1.0f, 0.24f, 2)
                                 }
                                 if (corroded > 0 && isPlayerLaser) {
@@ -1238,7 +1280,7 @@ class BitHarvestViewModel(
                                         nb.nx, nb.ny, nb.nz, nb.surfaceR,
                                         rc.first, rc.second, rc.third, life = 0.95f
                                     )
-                                    damageCluster(nb, prismDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    damageCluster(nb, prismDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.04f, rc.first, rc.second, rc.third, 3)
                                     hitCount++
                                 }
@@ -1260,7 +1302,7 @@ class BitHarvestViewModel(
                                         nb.nx, nb.ny, nb.nz, nb.surfaceR,
                                         1.0f, 0.82f, 0.36f, life = 1.0f
                                     )
-                                    damageCluster(nb, novaDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    damageCluster(nb, novaDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.045f, 1.0f, 0.90f, 0.50f, 3)
                                 }
                                 if (isPlayerLaser) {
@@ -1974,6 +2016,20 @@ class BitHarvestViewModel(
             rateAccumulatorSec = 0f
         }
 
+        // Celebratory 3D Planet Core Collapse burst the moment a planet hits 100% cleared!
+        if (!daily.active && clearedFrac >= 0.999f && planetImplosionFiredGenId != planetGenCounter) {
+            planetImplosionFiredGenId = planetGenCounter
+            addShockwave(0f, 1f, 0f, 1.05f, maxRadius = 0.85f, r = 1.0f, g = 0.86f, b = 0.24f)
+            addShockwave(0f, 0f, 1f, 1.05f, maxRadius = 0.80f, r = 0.18f, g = 0.96f, b = 0.62f, inward = true)
+            addShockwave(1f, 0f, 0f, 1.05f, maxRadius = 0.75f, r = 0.24f, g = 0.88f, b = 1.0f)
+            addSparksAt(0f, 0f, 1f, 1.12f, 1.0f, 0.88f, 0.28f, 12)
+            addSparksAt(0f, 1f, 0f, 1.12f, 0.24f, 0.96f, 0.72f, 10)
+            tickSfx = GameSfx.BOSS_VICTORY
+            triggerRareHaptic = true
+            forceUiPublish = true
+            banner = "🌟 ${planet.name.uppercase()} CONQUISTATO AL 100%! NUCLEO COLLASSATO — PRONTO AL WARP!"
+        }
+
         // Push O(dirty) cluster indices & 30Hz 3D simulation directly to OpenGL renderer (zero Compose recomposition!)
         if (tickDirtyCount > 0) {
             attachedRenderer?.markClustersDirty(tickDirtyIds, tickDirtyCount)
@@ -2000,7 +2056,7 @@ class BitHarvestViewModel(
             orbitalBeamY = orbY,
             orbitalBeamZ = orbZ,
             surgeActive = surge.active,
-            feverActive = combo.isFever,
+            feverActive = combo.isFever || overdriveSec > 0.05f,
             overclockActive = skills.isOverclockActive,
             magnetActive = skills.isMagnetActive,
             laserR = skin.r,
@@ -2041,6 +2097,7 @@ class BitHarvestViewModel(
                 damagePopups = popups,
                 activeSkills = skills,
                 dailyChallenge = nextDaily,
+                overdriveRemainingSec = overdriveSec,
                 bannerMessage = banner
             )
         }
@@ -2436,6 +2493,76 @@ class BitHarvestViewModel(
             emitSfx(GameSfx.UPGRADE_BUY)
             emitHaptic(strong = true)
             persistNow(forceCreate = !remoteDocumentExists)
+        }
+    }
+
+    /** Unified Evolution Tree node purchase supporting Cash, Bit-Shards, and Prestige Points with parent prerequisites. */
+    fun purchaseEvolutionNode(nodeId: String) {
+        val node = com.example.data.EvolutionCatalog.nodeById[nodeId] ?: return
+        val curSave = workingState.save
+        if (!com.example.data.EvolutionCatalog.isUnlocked(curSave, node)) {
+            val parentTitle = node.parentId?.let { com.example.data.EvolutionCatalog.nodeById[it]?.shortTitle } ?: ""
+            mutateState { it.copy(bannerMessage = "Richiede $parentTitle Lv.${node.parentMinLevel}!") }
+            return
+        }
+        when (node.currency) {
+            com.example.data.NodeCurrency.CASH -> {
+                purchaseCoreUpgrade(nodeId)
+            }
+            com.example.data.NodeCurrency.PRESTIGE_PTS -> {
+                if (nodeId !in com.example.data.EvolutionCatalog.bitPackedNodeIds) {
+                    purchasePrestigeTalent(nodeId)
+                    return
+                }
+                var bought = false
+                mutateState { state ->
+                    val lvl = com.example.data.EvolutionCatalog.nodeLevel(state.save, nodeId)
+                    if (lvl >= node.maxLevel) return@mutateState state
+                    val cost = com.example.data.EvolutionCatalog.costForNextLevel(node, lvl).toLong()
+                    if (state.save.quantumCores < cost) return@mutateState state
+                    bought = true
+                    val nextUpgrades = com.example.data.EvolutionCatalog.withPackedNodeLevel(state.save.upgrades, nodeId, lvl + 1)
+                    val updatedSave = state.save.copy(
+                        quantumCores = (state.save.quantumCores - cost).coerceAtLeast(0L),
+                        upgrades = nextUpgrades
+                    )
+                    hasUnsavedChanges = true
+                    state.copy(
+                        save = updatedSave,
+                        bannerMessage = "⚡ EVOLUZIONE COSMICA: ${node.title} LV ${lvl + 1}!"
+                    )
+                }
+                if (bought) {
+                    emitSfx(GameSfx.UPGRADE_BUY)
+                    emitHaptic(strong = true)
+                    persistNow(forceCreate = !remoteDocumentExists)
+                }
+            }
+            com.example.data.NodeCurrency.BIT_SHARDS -> {
+                var bought = false
+                mutateState { state ->
+                    val lvl = com.example.data.EvolutionCatalog.nodeLevel(state.save, nodeId)
+                    if (lvl >= node.maxLevel) return@mutateState state
+                    val cost = com.example.data.EvolutionCatalog.costForNextLevel(node, lvl)
+                    if (state.save.storedBitShards < cost) return@mutateState state
+                    bought = true
+                    val nextUpgrades = com.example.data.EvolutionCatalog.withPackedNodeLevel(state.save.upgrades, nodeId, lvl + 1)
+                    val updatedSave = state.save.copy(
+                        storedBitShards = (state.save.storedBitShards - cost).coerceAtLeast(0.0),
+                        upgrades = nextUpgrades
+                    )
+                    hasUnsavedChanges = true
+                    state.copy(
+                        save = updatedSave,
+                        bannerMessage = "💎 MUTAZIONE PERMANENTE: ${node.title} LV ${lvl + 1}!"
+                    )
+                }
+                if (bought) {
+                    emitSfx(GameSfx.UPGRADE_BUY)
+                    emitHaptic(strong = true)
+                    persistNow(forceCreate = !remoteDocumentExists)
+                }
+            }
         }
     }
 

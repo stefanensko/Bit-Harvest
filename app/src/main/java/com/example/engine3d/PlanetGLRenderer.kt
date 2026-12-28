@@ -1192,7 +1192,7 @@ class PlanetGLRenderer : GLSurfaceView.Renderer {
             // Fluid cubic ease-out launch skyward out of the soil + elastic pop bounce + smooth taper
             val inv = 1f - progress
             val easeOut = 1f - inv * inv * inv
-            val arcLift = (0.022f + easeOut * 0.135f) * worldNorm
+            val arcLift = (0.022f + easeOut * 0.135f * snapshot.planetSpec.anomaly.popArcMult) * worldNorm
             val r = p.surfaceR + arcLift
             val ax = p.nx * r
             val ay = p.ny * r
@@ -2658,16 +2658,25 @@ class PlanetGLRenderer : GLSurfaceView.Renderer {
 
                 vec3 litCol = surfCol * mix(finalLight, 1.18, coastBand * 0.28) + specCol * spec;
 
-                // Gentle cell feedback tint
-                litCol += vec3(0.020, 0.11, 0.070) * isCompletedCell * 0.48;
-                litCol += vec3(0.014, 0.042, 0.056) * isActiveCell;
+                // Permanent 100% Completed Sector Visual: radiant emerald-gold holographic terraforming sheen + animated energy weave!
+                if (isCompletedCell > 0.5) {
+                    float weaveA = smoothstep(0.74, 0.96, sin((ang * 18.0 + p.y * 22.0) - uTime * 2.2));
+                    float weaveB = smoothstep(0.78, 0.98, sin((ang * 18.0 - p.y * 22.0) + uTime * 1.6));
+                    float holoPulse = 0.55 + 0.45 * sin(uTime * 2.1 + ang * 2.0);
+                    vec3 conqueredTint = mix(vec3(0.08, 0.92, 0.56), vec3(1.0, 0.84, 0.24), 0.28 * holoPulse);
+                    litCol = mix(litCol, conqueredTint, 0.24 + 0.14 * max(weaveA, weaveB));
+                    litCol += conqueredTint * (0.16 * weaveA + 0.12 * weaveB);
+                } else {
+                    litCol += vec3(0.014, 0.042, 0.056) * isActiveCell;
+                }
 
-                // Ultra-clean topographic hairlines (never cluttered)
-                vec3 lineCol = mix(vec3(0.28, 0.74, 0.94), vec3(0.18, 0.96, 0.62), isCompletedCell);
+                // Crisp topographic border: bright glowing gold-emerald frame around 100% completed sectors!
+                vec3 doneBorderCol = mix(vec3(0.18, 0.98, 0.64), vec3(1.0, 0.88, 0.30), 0.35 + 0.25 * sin(uTime * 2.4));
+                vec3 lineCol = mix(vec3(0.28, 0.74, 0.94), doneBorderCol, isCompletedCell);
                 if (isActiveCell > 0.5 && isCompletedCell < 0.5) {
                     lineCol = vec3(0.58, 0.96, 1.0);
                 }
-                float lineAlpha = mix(0.07, 0.28, max(isActiveCell, isCompletedCell));
+                float lineAlpha = isCompletedCell > 0.5 ? 0.90 : mix(0.08, 0.32, isActiveCell);
                 litCol = mix(litCol, lineCol, gridLine * lineAlpha);
 
                 // Radiant celestial atmospheric Fresnel rim (mirrors hero start planet's electric cyan-blue edge!)

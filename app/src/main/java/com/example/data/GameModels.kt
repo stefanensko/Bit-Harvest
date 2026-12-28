@@ -267,7 +267,8 @@ data class PlanetSpec(
     val musicThemeId: Int,
     val boss: PlanetBossSpec? = null,
     val ring: PlanetRingSpec? = null,
-    val atmosphereScale: Float = 1.13f
+    val atmosphereScale: Float = 1.13f,
+    val anomaly: PlanetAnomaly = PlanetAnomaly.LOW_GRAVITY
 ) {
     val planetNumber: Int get() = index + 1
     val totalGridCells: Int get() = lonSectors * latBands
@@ -912,7 +913,8 @@ object GameCatalog {
             musicThemeId = st.musicThemeId,
             boss = base.boss?.copy(coreColor = st.vein, shieldColor = st.atmosphere),
             ring = st.ring,
-            atmosphereScale = st.atmosphereScale
+            atmosphereScale = st.atmosphereScale,
+            anomaly = PlanetAnomaly.forPlanet(seed, safeIdx)
         )
         planetCache[key] = spec
         return spec
@@ -973,11 +975,13 @@ object GameCatalog {
     fun effectiveGlobalDamage(save: PlayerSave, relicBonusSum: Double): Double {
         val dmgLvl = save.upgradeLevel(UP_DAMAGE)
         val baseLvl = save.upgradeLevel(UP_BASES)
-        val ptDmg = 1.0 + save.upgradeLevel(PT_QUANTUM_YIELD) * 0.18
+        val ptDmg = 1.0 + save.upgradeLevel(PT_QUANTUM_YIELD) * 0.25
         val prestigeMult = totalPrestigeMultiplier(save)
         return laserDamage(dmgLvl) *
+            EvolutionCatalog.milestoneMultiplier(dmgLvl) *
             baseSynergyMultiplier(baseLvl) *
             ptDmg *
+            EvolutionCatalog.anomalyMasteryMult(save) *
             (1.0 + (prestigeMult - 1.0) * 0.55) *
             (1.0 + relicBonusSum)
     }
@@ -1128,8 +1132,9 @@ object GameCatalog {
 
     fun preservePermanentOnPrestige(upgrades: Map<String, Long>): MutableMap<String, Long> {
         val preserved = upgrades.filterKeys { it in permanentKeys }.toMutableMap()
-        // Keep doctrine, laserSkin, skinMask (low 16 bits) and reset active skill levels (bits 16..39) to 0!
-        val permLoadout = readLoadoutPack(upgrades) and 0xFFFFL
+        // Keep doctrine, laserSkin, skinMask (bits 0..15) AND permanent Mutation/Prestige nodes (bits 40..59),
+        // while resetting active skill levels (bits 16..39) to 0!
+        val permLoadout = readLoadoutPack(upgrades) and 0x0FFFFF000000FFFFL
         preserved[KEY_LOADOUT_PACK] = permLoadout
         return preserved
     }
