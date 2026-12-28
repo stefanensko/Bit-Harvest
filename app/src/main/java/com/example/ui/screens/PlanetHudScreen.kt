@@ -150,6 +150,7 @@ fun PlanetHudScreen(
     onActivateHybrid: (com.example.data.CarrotHybridRecipe) -> Unit = {},
     onClaimContract: (Long) -> Unit = {},
     onDismissPrestigeCameo: () -> Unit = {},
+    tutorialResetNonce: Int = 0,
     onBackToStart: () -> Unit
 ) {
     var openTreeTab by remember { mutableStateOf<com.example.data.SkillTreeTab?>(null) }
@@ -165,9 +166,9 @@ fun PlanetHudScreen(
         }
     }
     val hudContext = androidx.compose.ui.platform.LocalContext.current
-    var tutorialStep by remember {
+    var tutorialStep by remember(tutorialResetNonce) {
         mutableStateOf(
-            if (uiState.currentPlanet.index == 0 && !TutorialPrefs.isCompleted(hudContext)) {
+            if (!TutorialPrefs.isCompleted(hudContext)) {
                 TutorialStep.ROTATE_CAMERA
             } else {
                 TutorialStep.NONE
@@ -180,13 +181,8 @@ fun PlanetHudScreen(
         com.example.data.EvolutionCatalog.nodeLevel(uiState.save, it.id)
     }
 
-    // Automatic blocking progression through Tutorial Steps 2 -> 3 -> 4 -> 5 -> 6
-    LaunchedEffect(uiState.save.storedCarrots, uiState.save.cash, totalEvoLevels, tutorialStep, uiState.currentPlanet.index) {
-        if (uiState.currentPlanet.index > 0 && tutorialStep != TutorialStep.NONE) {
-            TutorialPrefs.markCompleted(hudContext)
-            tutorialStep = TutorialStep.NONE
-            return@LaunchedEffect
-        }
+    // Automatic blocking progression through Tutorial Steps 1 -> 2 -> 3 -> 4 (Contracts) -> 5 (Celebrate)
+    LaunchedEffect(uiState.save.storedCarrots, uiState.save.cash, totalEvoLevels, tutorialStep) {
         when (tutorialStep) {
             TutorialStep.HARVEST_FIRST_CARROT -> {
                 if (uiState.save.storedCarrots > carrotsAtHarvestStart + 0.45) {
@@ -207,7 +203,7 @@ fun PlanetHudScreen(
             TutorialStep.BUY_FIRST_NODE -> {
                 if (totalEvoLevels > evoLevelsAtTreeStart) {
                     openTreeTab = null
-                    tutorialStep = TutorialStep.CELEBRATE
+                    tutorialStep = TutorialStep.EXPLAIN_CONTRACTS
                 }
             }
             else -> Unit
@@ -216,6 +212,7 @@ fun PlanetHudScreen(
 
     val laserBlockedByTutorial = tutorialStep == TutorialStep.ROTATE_CAMERA ||
         tutorialStep == TutorialStep.OPEN_EVO_TREE ||
+        tutorialStep == TutorialStep.EXPLAIN_CONTRACTS ||
         tutorialStep == TutorialStep.CELEBRATE
 
     Box(
@@ -738,8 +735,8 @@ fun PlanetHudScreen(
             }
         }
 
-        // ==================== INTERACTIVE PLANET 1 TUTORIAL (3D PROF. RADICE) ====================
-        if (tutorialStep != TutorialStep.NONE && openTreeTab == null && uiState.activeLoreChapter == null && !blackHoleRunning) {
+        // ==================== INTERACTIVE TUTORIAL (3D PROF. RADICE) ====================
+        if (tutorialStep != TutorialStep.NONE && openTreeTab == null && !showLabContractsDialog && uiState.activeLoreChapter == null && !blackHoleRunning) {
             when (tutorialStep) {
                 TutorialStep.ROTATE_CAMERA -> {
                     Box(
@@ -748,7 +745,7 @@ fun PlanetHudScreen(
                             .padding(horizontal = 10.dp, vertical = 142.dp)
                     ) {
                         ProfRadiceSpeechCard(
-                            stepBadge = "1/4",
+                            stepBadge = "1/5",
                             title = "Oh, guarda che è rotondo.",
                             message = "Sono il Prof. Radice. Prima di fare danni, appoggia 2 DITA sul pianeta e giralo un po'. No, finché non lo muovi resto qui a fissarti.",
                             accent = ShardCyan,
@@ -763,7 +760,7 @@ fun PlanetHudScreen(
                             .padding(horizontal = 10.dp, vertical = 142.dp)
                     ) {
                         ProfRadiceSpeechCard(
-                            stepBadge = "2/4",
+                            stepBadge = "2/5",
                             title = "Strappa via quella roba.",
                             message = "Bravo, sai usare due dita. Adesso tieni premuto con 1 DITO su una carota lassù e guarda la barretta crollare finché non salta fuori dal terreno.",
                             accent = BioEmerald,
@@ -778,7 +775,7 @@ fun PlanetHudScreen(
                             .padding(horizontal = 10.dp, vertical = 142.dp)
                     ) {
                         ProfRadiceSpeechCard(
-                            stepBadge = "3/4",
+                            stepBadge = "3/5",
                             title = "Serve grana, mica chiacchiere.",
                             message = "Così ti voglio. Raccogli ancora un po' di carote finché non arrivi a $8 (sei a ${NumberFormatter.formatCash(uiState.save.cash)}), poi ci divertiamo sul serio.",
                             accent = GoldJackpot,
@@ -795,7 +792,7 @@ fun PlanetHudScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         ProfRadiceSpeechCard(
-                            stepBadge = "4/4",
+                            stepBadge = "3/5",
                             title = "Finalmente due spicci in tasca.",
                             message = "Apri l'ALBERO EVOLUZIONE qui sotto. Senza potenziamenti fai il solletico a questo sasso.",
                             accent = BioEmerald,
@@ -809,6 +806,32 @@ fun PlanetHudScreen(
                         )
                     }
                 }
+                TutorialStep.EXPLAIN_CONTRACTS -> {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(top = 106.dp, start = 10.dp, end = 10.dp),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        BouncingTutorialArrow(
+                            pointDown = false,
+                            label = "TOCCA CONTRATTI & LAB!",
+                            accent = GoldJackpot,
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
+                        ProfRadiceSpeechCard(
+                            stepBadge = "4/5",
+                            title = "Lavori sporchi: i Contratti.",
+                            message = "Vedi quel tasto lassù? Lì dentro hai sempre 3 Contratti tosti legati al pianeta attuale (più il mio Lab Ibridi). Chiudili per incassare Crediti, Bit-Shard e Prestigio extra: ogni volta che ne riscuoti uno te ne appioppo uno più cattivo. Aprili e dai un'occhiata!",
+                            accent = GoldJackpot,
+                            wandTarget = WandTarget.CONTRACTS_UP_RIGHT,
+                            ctaLabel = "APRILI ORA",
+                            onCtaClick = { showLabContractsDialog = true }
+                        )
+                    }
+                }
                 TutorialStep.CELEBRATE -> {
                     Box(
                         modifier = Modifier
@@ -816,9 +839,9 @@ fun PlanetHudScreen(
                             .padding(horizontal = 14.dp)
                     ) {
                         ProfRadiceSpeechCard(
-                            stepBadge = "FATTO",
+                            stepBadge = "5/5 • FATTO",
                             title = "Ok, te la cavi. Più o meno.",
-                            message = "Ora spacca ogni spicchio al 100%, fai saltare in aria il pianeta e passa al prossimo. Quando poi farai il Prestigio... beh, ci rivediamo. Non rompere nulla.",
+                            message = "Ora spacca ogni spicchio al 100%, chiudi i Contratti, fai saltare in aria il pianeta e passa al prossimo. Quando poi farai il Prestigio... beh, ci rivediamo. Non rompere nulla.",
                             accent = GoldJackpot,
                             wandTarget = WandTarget.CENTER,
                             ctaLabel = "SPARIAMO!",
@@ -858,7 +881,12 @@ fun PlanetHudScreen(
                 uiState = uiState,
                 onClaimContract = onClaimContract,
                 onActivateHybrid = onActivateHybrid,
-                onDismiss = { showLabContractsDialog = false }
+                onDismiss = {
+                    showLabContractsDialog = false
+                    if (tutorialStep == TutorialStep.EXPLAIN_CONTRACTS) {
+                        tutorialStep = TutorialStep.CELEBRATE
+                    }
+                }
             )
         }
 

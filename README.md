@@ -1,12 +1,12 @@
 # 🥕 Bit-Harvest
 
-[![Version](https://img.shields.io/badge/version-1.2.4-1EE882?style=for-the-badge)](https://raw.githubusercontent.com/stefanensko/Bit-Harvest/apk-builds/version.json)
+[![Version](https://img.shields.io/badge/version-1.2.5-1EE882?style=for-the-badge)](https://raw.githubusercontent.com/stefanensko/Bit-Harvest/apk-builds/version.json)
 [![Platform](https://img.shields.io/badge/Android-API%2024%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/stefanensko/Bit-Harvest/apk-builds/BitHarvest-debug.apk)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose%20%2B%20OpenGL%20ES%202.0-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#architettura-e-stack-tecnologico)
 
 **Bit-Harvest** è un gioco incrementale sci-fi 3D per Android con **pianeti procedurali**, raccolta esplosiva a reazioni a catena, alberi di evoluzione a costellazione, boss planetari, eventi orbitali, ibridazione genetica e sistema di Prestigio con collasso gravitazionale.
 
-> 📲 **Scarica l'ultima APK (`v1.2.4`)**: [BitHarvest-debug.apk](https://raw.githubusercontent.com/stefanensko/Bit-Harvest/apk-builds/BitHarvest-debug.apk)  
+> 📲 **Scarica l'ultima APK (`v1.2.5`)**: [BitHarvest-debug.apk](https://raw.githubusercontent.com/stefanensko/Bit-Harvest/apk-builds/BitHarvest-debug.apk)  
 > 🔄 **Auto-Updater In-App**: una volta installata, l'app controlla automaticamente `version.json` all'avvio e scarica/installa gli aggiornamenti successivi mantenendo tutti i salvataggi e i progressi intatti.
 
 ---

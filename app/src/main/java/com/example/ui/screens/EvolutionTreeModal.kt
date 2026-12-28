@@ -569,7 +569,7 @@ fun EvolutionTreeDialog(
 
                     if (tutorialBuyGuide) {
                         ProfRadiceSpeechCard(
-                            stepBadge = "PASSO 4/4",
+                            stepBadge = "3/5",
                             title = "Sborsa quei crediti, su.",
                             message = "Ogni nodo sblocca quelli vicini: roba buona, mica la solita fuffa. Schiaccia lì in basso e prenditi il primo upgrade.",
                             accent = BioEmerald,

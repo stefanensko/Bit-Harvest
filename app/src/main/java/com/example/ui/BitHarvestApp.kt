@@ -146,6 +146,7 @@ private fun BitHarvestMainShell(
     var showSettingsModal by remember { mutableStateOf(false) }
     var showTrophiesModal by remember { mutableStateOf(false) }
     var showPrestigeModal by remember { mutableStateOf(false) }
+    var tutorialResetNonce by remember { mutableStateOf(0) }
 
     val viewModel: BitHarvestViewModel = viewModel(
         key = currentUserId,
@@ -344,6 +345,7 @@ private fun BitHarvestMainShell(
                         onActivateHybrid = viewModel::activateHybrid,
                         onClaimContract = viewModel::claimContract,
                         onDismissPrestigeCameo = viewModel::dismissPrestigeCameo,
+                        tutorialResetNonce = tutorialResetNonce,
                         onBackToStart = {
                             if (uiState.dailyChallenge.active) {
                                 viewModel.exitDailyChallenge(timedOut = false)
@@ -404,7 +406,15 @@ private fun BitHarvestMainShell(
                         signOutUser(credentialManager, scope)
                     }
                 },
+                onReplayTutorial = if (activeScreen == AppScreen.PLAYING) {
+                    {
+                        com.example.ui.screens.TutorialPrefs.reset(context)
+                        tutorialResetNonce++
+                    }
+                } else null,
                 onResetGame = {
+                    com.example.ui.screens.TutorialPrefs.reset(context)
+                    tutorialResetNonce++
                     viewModel.resetGameFromScratch()
                     renderer.resetView()
                 },

@@ -66,6 +66,7 @@ enum class TutorialStep {
     EARN_FIRST_UPGRADE,
     OPEN_EVO_TREE,
     BUY_FIRST_NODE,
+    EXPLAIN_CONTRACTS,
     CELEBRATE
 }
 
@@ -74,21 +75,29 @@ enum class WandTarget {
     PLANET_UP,
     EVO_DOWN_LEFT,
     BUY_DOWN_RIGHT,
+    CONTRACTS_UP_RIGHT,
     CENTER
 }
 
 object TutorialPrefs {
     private const val PREFS_NAME = "bitharvest_tutorial_prefs"
-    private const val KEY_DONE_V1 = "planet1_tutorial_done_v1"
+    private const val KEY_DONE_V2 = "tutorial_3d_done_v2"
 
     fun isCompleted(context: Context): Boolean =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_DONE_V1, false)
+            .getBoolean(KEY_DONE_V2, false)
 
     fun markCompleted(context: Context) {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putBoolean(KEY_DONE_V1, true)
+            .putBoolean(KEY_DONE_V2, true)
+            .apply()
+    }
+
+    fun reset(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DONE_V2, false)
             .apply()
     }
 }
@@ -135,6 +144,7 @@ fun ProfRadiceSpeechCard(
         WandTarget.PLANET_UP -> Triple(-14f, 1f, false)
         WandTarget.EVO_DOWN_LEFT -> Triple(42f, -1f, true)
         WandTarget.BUY_DOWN_RIGHT -> Triple(44f, 1f, false)
+        WandTarget.CONTRACTS_UP_RIGHT -> Triple(-26f, 1f, true)
         WandTarget.CENTER -> Triple(0f, 1f, false)
     }
 

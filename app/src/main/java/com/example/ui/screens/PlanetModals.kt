@@ -1119,6 +1119,7 @@ fun SettingsModalDialog(
     onResetCamera: (() -> Unit)? = null,
     onReturnToStart: (() -> Unit)? = null,
     onAuthAction: () -> Unit,
+    onReplayTutorial: (() -> Unit)? = null,
     onResetGame: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1300,6 +1301,24 @@ fun SettingsModalDialog(
                         Icon(Icons.Filled.Home, contentDescription = null, tint = CrispFrost, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Torna alla Pagina Start", color = CrispFrost, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                if (onReplayTutorial != null) {
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            onReplayTutorial()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, ShardCyan.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = ShardCyan, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Rivedi Tutorial (Prof. Radice)", color = ShardCyan, fontWeight = FontWeight.Bold)
                     }
                 }
 
