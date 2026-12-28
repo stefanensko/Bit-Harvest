@@ -149,7 +149,7 @@ fun PlanetHudScreen(
     onOpenPrestige: () -> Unit,
     onBackToStart: () -> Unit
 ) {
-    var openTreeBranch by remember { mutableStateOf<com.example.data.EvolutionBranch?>(null) }
+    var openTreeTab by remember { mutableStateOf<com.example.data.SkillTreeTab?>(null) }
 
     Box(
         modifier = Modifier
@@ -385,7 +385,7 @@ fun PlanetHudScreen(
                     )
                 }
             } else if (uiState.canAdvancePlanet) {
-                val isCampaignFinale = uiState.currentPlanet.index == 8
+                val isCampaignFinale = uiState.currentPlanet.index == com.example.data.LoreCatalog.CAMPAIGN_PLANET_COUNT - 1
                 val nextSpec = GameCatalog.planetAt(uiState.currentPlanet.index + 1)
                 TactileBevelButton(
                     onClick = onAdvancePlanet,
@@ -407,7 +407,7 @@ fun PlanetHudScreen(
                         text = if (isCampaignFinale) {
                             "EPILOGO FINALE • SBLOCCA SETTORE Ω"
                         } else {
-                            "VIAGGIA A ${nextSpec.name.uppercase()} (P#${nextSpec.planetNumber})"
+                            "WARP A ${nextSpec.name.uppercase()} (P#${nextSpec.planetNumber})"
                         },
                         style = MaterialTheme.typography.titleSmall,
                         color = ObsidianVoid,
@@ -423,113 +423,200 @@ fun PlanetHudScreen(
                 save = uiState.save,
                 skills = uiState.activeSkills,
                 onActivateSkill = onActivateSkill,
-                onSelectSkillsTab = { openTreeBranch = com.example.data.EvolutionBranch.LASER }
+                onSelectSkillsTab = { openTreeTab = com.example.data.SkillTreeTab.EVOLUTION }
             )
 
-            // Sleek 4-Branch Evolution Tree Dock (gives the 3D planet maximum breathing room!)
+            // Ultra-clean 2-Button Skill Tree Dock: [ALBERO EVOLUZIONE] & [ALBERO PRESTIGIO]
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("direct_upgrade_strip"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                com.example.data.EvolutionBranch.entries.forEach { branch ->
-                    val hasAffordable = com.example.data.EvolutionCatalog.canAffordAnyInBranch(uiState.save, branch) ||
-                        (branch == com.example.data.EvolutionBranch.PRESTIGE && uiState.canPrestigeNow)
-                    val (label, sub, accent) = when (branch) {
-                        com.example.data.EvolutionBranch.LASER -> Triple("LASER", "Albero", HarvestAmber)
-                        com.example.data.EvolutionBranch.FLEET -> Triple("FLOTTA", "Albero", BioEmerald)
-                        com.example.data.EvolutionBranch.MUTATIONS -> Triple("MUTAZ.", "💎 ${NumberFormatter.formatCompact(uiState.save.storedBitShards, 0)}", ShardCyan)
-                        com.example.data.EvolutionBranch.PRESTIGE -> Triple(
-                            "PRESTIGIO",
-                            if (uiState.canPrestigeNow) "+${NumberFormatter.formatCompact(uiState.pendingPrestigePoints.toDouble(), 0)} ⚡" else "⚡ ${NumberFormatter.formatCompact(uiState.save.quantumCores.toDouble(), 0)}",
-                            GoldJackpot
+                val evoAff = com.example.data.EvolutionCatalog.canAffordAnyInTab(uiState.save, com.example.data.SkillTreeTab.EVOLUTION)
+                val presAff = com.example.data.EvolutionCatalog.canAffordAnyInTab(uiState.save, com.example.data.SkillTreeTab.PRESTIGE) || uiState.canPrestigeNow
+
+                val evoShape = RoundedCornerShape(14.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1.35f)
+                        .height(56.dp)
+                        .clip(evoShape)
+                        .background(if (evoAff) Color(0xFF2B1C0E) else Color(0xFF121A2A))
+                        .border(
+                            width = if (evoAff) 1.6.dp else 1.dp,
+                            color = if (evoAff) HarvestAmber else Color(0xFF2E3F61),
+                            shape = evoShape
+                        )
+                        .clickable { openTreeTab = com.example.data.SkillTreeTab.EVOLUTION }
+                        .testTag("tree_evolution"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp)
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = HarvestAmber, modifier = Modifier.size(18.dp))
+                        Column {
+                            Text(
+                                text = "ALBERO EVOLUZIONE",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = WarmParchmentText,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "💎 ${NumberFormatter.formatCompact(uiState.save.storedBitShards, 0)} Shard • Rami & Poteri",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (evoAff) HarvestAmber else MutedSage,
+                                fontSize = 9.5.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    if (evoAff) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 6.dp, end = 6.dp)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(BioEmerald)
                         )
                     }
-                    val icon = when (branch) {
-                        com.example.data.EvolutionBranch.LASER -> Icons.Filled.Bolt
-                        com.example.data.EvolutionBranch.FLEET -> Icons.Filled.PrecisionManufacturing
-                        com.example.data.EvolutionBranch.MUTATIONS -> Icons.Filled.AutoAwesome
-                        com.example.data.EvolutionBranch.PRESTIGE -> Icons.Filled.Stars
-                    }
-                    val cardShape = RoundedCornerShape(13.dp)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(58.dp)
-                            .clip(cardShape)
-                            .background(if (hasAffordable) accent.copy(alpha = 0.16f) else Color(0xFF111A2C))
-                            .border(
-                                width = if (hasAffordable) 1.5.dp else 1.dp,
-                                color = if (hasAffordable) accent else Color(0xFF283959),
-                                shape = cardShape
-                            )
-                            .clickable { openTreeBranch = branch }
-                            .testTag("tree_${branch.name.lowercase()}"),
-                        contentAlignment = Alignment.Center
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp)
+                        .clip(evoShape)
+                        .background(if (presAff) Color(0xFF2B2108) else Color(0xFF121A2A))
+                        .border(
+                            width = if (presAff) 1.6.dp else 1.dp,
+                            color = if (presAff) GoldJackpot else Color(0xFF2E3F61),
+                            shape = evoShape
+                        )
+                        .clickable { openTreeTab = com.example.data.SkillTreeTab.PRESTIGE }
+                        .testTag("tree_prestige"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = accent,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = WarmParchmentText,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 10.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        Icon(Icons.Filled.Stars, contentDescription = null, tint = GoldJackpot, modifier = Modifier.size(18.dp))
+                        Column {
                             Text(
-                                text = sub,
+                                text = "PRESTIGIO",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = WarmParchmentText,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (uiState.canPrestigeNow) {
+                                    "+${NumberFormatter.formatCompact(uiState.pendingPrestigePoints.toDouble(), 0)} ⚡ Pronto!"
+                                } else {
+                                    "⚡ ${NumberFormatter.formatCompact(uiState.save.quantumCores.toDouble(), 0)} Punti"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (hasAffordable) accent else MutedSage,
-                                fontWeight = FontWeight.Bold,
+                                color = if (presAff) GoldJackpot else MutedSage,
                                 fontSize = 9.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 1
                             )
                         }
-                        if (hasAffordable) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 5.dp, end = 5.dp)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(accent)
-                            )
-                        }
+                    }
+                    if (presAff) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 6.dp, end = 6.dp)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(GoldJackpot)
+                        )
                     }
                 }
             }
         }
 
-        openTreeBranch?.let { branch ->
+        // Unmistakable Full-Screen 100% Planet Explosion Celebration Overlay!
+        if (uiState.planetExplosionSec > 0.02f) {
+            val prog = (1f - (uiState.planetExplosionSec / 2.6f)).coerceIn(0f, 1f)
+            val flashAlpha = ((1f - prog * 2.6f).coerceIn(0f, 1f)) * 0.72f
+            val ringAlpha = (1f - prog).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                    val center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.48f)
+                    val maxR = size.maxDimension * 0.85f
+                    if (flashAlpha > 0.01f) {
+                        drawRect(color = Color(0xFFFFF4C2).copy(alpha = flashAlpha))
+                    }
+                    // 3 Expanding Supernova Shockwave Rings!
+                    drawCircle(
+                        color = GoldJackpot.copy(alpha = ringAlpha * 0.88f),
+                        radius = maxR * (0.12f + prog * 0.95f),
+                        center = center,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = (26f * ringAlpha).coerceAtLeast(3f))
+                    )
+                    drawCircle(
+                        color = BioEmerald.copy(alpha = ringAlpha * 0.78f),
+                        radius = maxR * (0.06f + prog * 0.72f),
+                        center = center,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = (18f * ringAlpha).coerceAtLeast(2f))
+                    )
+                    drawCircle(
+                        color = ShardCyan.copy(alpha = ringAlpha * 0.70f),
+                        radius = maxR * (0.02f + prog * 0.50f),
+                        center = center,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = (12f * ringAlpha).coerceAtLeast(2f))
+                    )
+                }
+                TactileGamePlaque(
+                    cornerRadius = 18.dp,
+                    topColor = Color(0xEE2B1B05),
+                    bottomColor = Color(0xEE140C02),
+                    accentRim = GoldJackpot
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "💥 PIANETA CONQUISTATO AL 100%! 💥",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = GoldJackpot,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            text = "${uiState.currentPlanet.name.uppercase()} LIBERATO!",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = BioEmerald,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+        }
+
+        openTreeTab?.let { tab ->
             EvolutionTreeDialog(
-                initialBranch = branch,
+                initialTab = tab,
                 uiState = uiState,
                 onPurchaseNode = onPurchaseUpgrade,
                 onSetBuyQuantity = onSetBuyQuantity,
                 onExecutePrestige = {
                     onExecutePrestige()
-                    openTreeBranch = null
+                    openTreeTab = null
                 },
-                onDismiss = { openTreeBranch = null }
+                onDismiss = { openTreeTab = null }
             )
         }
     }

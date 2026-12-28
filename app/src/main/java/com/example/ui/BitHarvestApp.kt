@@ -140,7 +140,7 @@ private fun BitHarvestMainShell(
 
     val audioStore = remember(context) { AudioSettingsStore(context) }
     var audioSettings by remember { mutableStateOf(audioStore.load()) }
-    val audioEngine = remember { PlanetAudioEngine(audioSettings) }
+    val audioEngine = remember(context) { PlanetAudioEngine(audioSettings, context) }
 
     var activeScreen by rememberSaveable { mutableStateOf(AppScreen.START) }
     var showSettingsModal by remember { mutableStateOf(false) }

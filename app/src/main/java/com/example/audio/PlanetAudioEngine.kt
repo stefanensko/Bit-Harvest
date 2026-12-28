@@ -24,7 +24,18 @@ enum class GameSfx {
     UPGRADE_BUY,
     SHIELD_BREAK,
     BOSS_VICTORY,
-    PRESTIGE
+    PRESTIGE,
+    POWER_CRYO,
+    POWER_LIGHTNING,
+    POWER_MAGMA,
+    POWER_SPORE,
+    POWER_PLASMA,
+    POWER_VOID,
+    POWER_PRISM,
+    POWER_SOLAR,
+    POWER_ROYAL,
+    POWER_SUPERNOVA,
+    PLANET_EXPLOSION
 }
 
 data class AudioSettings(
@@ -66,7 +77,7 @@ private data class PlanetMusicTheme(
     val bassDrive: Float
 )
 
-/** Pre-allocated mutable SFX voice slot — zero heap allocations inside the 24kHz synth loop. */
+/** Pre-allocated mutable SFX voice slot — zero heap allocations inside the 44.1kHz synth loop. */
 private class ActiveSfxVoice {
     @Volatile var active: Boolean = false
     var freqStart: Double = 440.0
@@ -84,12 +95,14 @@ private class ActiveSfxVoice {
 }
 
 /**
- * High-efficiency zero-allocation real-time stereo PCM procedural synth engine:
- *  - Precomputed 2048-sample sine LUT & 128-entry MIDI frequency table (zero pow/sin/exp/tanh in inner loop).
- *  - Chord/bass/arp frequencies computed once per 16th-note step (~8Hz) instead of 24,000 times/sec.
- *  - Fixed 12-voice SFX pool (zero GC churn) and automatic idle sleep when muted.
+ * High-efficiency zero-allocation real-time stereo PCM procedural synth engine + real OGG SoundPool bank:
+ *  - Warm 44.1kHz stereo ambient pads + SoftReverb for background music
+ *  - Crisp zero-latency studio OGG samples via CarrotSoundBank for every carrot harvest & special power!
  */
-class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
+class PlanetAudioEngine(
+    initialSettings: AudioSettings = AudioSettings(),
+    context: Context? = null
+) {
 
     @Volatile
     private var settings: AudioSettings = initialSettings
@@ -100,6 +113,7 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
     @Volatile
     private var appPaused = false
 
+    private val soundBank: CarrotSoundBank? = context?.let { runCatching { CarrotSoundBank(it) }.getOrNull() }
     private val running = AtomicBoolean(false)
     private var audioThread: Thread? = null
     private val sfxLock = Any()
@@ -150,6 +164,8 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
 
     fun playSfx(sfx: GameSfx) {
         if (!settings.sfxEnabled || appPaused) return
+        // Prefer the real studio OGG sound pack for harvest pops, crits, carrot powers & planet explosion!
+        if (soundBank?.play(sfx) == true) return
         val now = System.currentTimeMillis()
         if (sfx == GameSfx.LASER_TICK) {
             if (now - lastLaserSfxMs < 110L) return
@@ -198,6 +214,7 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
                 spawnVoice(261.63, 1046.5, 1.6, 0.07, 0.30, pan = -0.4, attackSec = 0.35, h3 = 0.1)
                 spawnVoice(392.0, 1568.0, 1.7, 0.05, 0.30, pan = 0.4, attackSec = 0.45, h3 = 0.1)
             }
+            else -> Unit
         }
     }
 
@@ -223,6 +240,7 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
         running.set(false)
         audioThread?.interrupt()
         audioThread = null
+        soundBank?.release()
         synchronized(sfxLock) {
             for (i in 0 until MAX_SFX_VOICES) {
                 sfxPool[i].active = false

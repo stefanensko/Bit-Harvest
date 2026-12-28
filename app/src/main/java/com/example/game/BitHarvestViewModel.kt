@@ -74,6 +74,7 @@ data class BitHarvestUiState(
     val pendingDoctrineChoice: Boolean = false,
     val dailyChallenge: DailyChallengeState = DailyChallengeState(),
     val overdriveRemainingSec: Float = 0f,
+    val planetExplosionSec: Float = 0f,
     val bannerMessage: String? = null
 ) {
     val isOverdriveActive: Boolean get() = overdriveRemainingSec > 0.05f
@@ -782,34 +783,38 @@ class BitHarvestViewModel(
             }
 
             val anomaly = planet.anomaly
+            val treeStats = com.example.data.EvolutionCatalog.computeStats(save)
             var overdriveSec = (current.overdriveRemainingSec - dt).coerceAtLeast(0f)
+            var explosionSec = (current.planetExplosionSec - dt).coerceAtLeast(0f)
             val overdriveMult = if (overdriveSec > 0.05f) com.example.data.EvolutionCatalog.overdriveMultiplier(save) else 1.0
-            val aoeFuryMult = com.example.data.EvolutionCatalog.aoeFuryMultiplier(save)
-            val maxChainDepth = com.example.data.EvolutionCatalog.maxChainDepth(save)
+            val aoeFuryMult = treeStats.aoeFuryMult
+            val maxChainDepth = treeStats.maxChainDepth
             val chainDmgBonus = com.example.data.EvolutionCatalog.chainDamageBonus(save)
-            val anomalyMastery = com.example.data.EvolutionCatalog.anomalyMasteryMult(save)
+            val anomalyMastery = treeStats.anomalyMasteryMult
 
             val midasCashMult = if (doctrine == ExpeditionDoctrine.MIDAS) 2.40 else 1.0
             val magnetLvl = GameCatalog.skillLevel(save, ActiveSkillType.SOLAR_MAGNET)
             val overclockLvl = GameCatalog.skillLevel(save, ActiveSkillType.SWARM_OVERCLOCK)
             val magnetCashMult = if (skills.isMagnetActive) GameCatalog.magnetCashMult(magnetLvl) else 1.0
             val valuePerCarrot = PlanetWorldGenerator.carrotCashValue(save, planet, relicBonusSum, surgeMult) *
+                treeStats.valueMult *
                 codexMult * (1.0 + (combo.multiplier - 1.0) * 0.65) * midasCashMult * magnetCashMult *
                 anomaly.carrotValueMult * anomalyMastery * overdriveMult
-            val cellBonusMult = GameCatalog.sectorBonusMultiplier(save.upgradeLevel(GameCatalog.UP_SECTOR_BONUS))
+            val cellBonusMult = GameCatalog.sectorBonusMultiplier(save.upgradeLevel(GameCatalog.UP_SECTOR_BONUS)) + treeStats.sectorBonusAdd
             val baseDamage = GameCatalog.effectiveGlobalDamage(save, relicBonusSum) * codexMult * combo.multiplier * overdriveMult
             val manualLaserDamage = baseDamage *
                 (if (doctrine == ExpeditionDoctrine.SWARM) 0.80 else 1.0) *
                 (if (dailyActiveRule == DailyChallengeRule.PRECISION_CRIT) 1.40 else 1.0)
             val critChance = (GameCatalog.critChance(save.upgradeLevel(GameCatalog.UP_CRIT)) +
+                treeStats.critChanceAdd +
                 anomaly.bonusCritChance +
                 (if (doctrine == ExpeditionDoctrine.MIDAS) 0.25f else 0f) +
                 (if (dailyActiveRule == DailyChallengeRule.PRECISION_CRIT) 0.50f else 0f)).coerceAtMost(0.95f)
             val critMult = maxOf(
-                GameCatalog.critMultiplier(save.upgradeLevel(GameCatalog.UP_CRIT)),
+                GameCatalog.critMultiplier(save.upgradeLevel(GameCatalog.UP_CRIT)) + treeStats.critMultAdd,
                 if (dailyActiveRule == DailyChallengeRule.PRECISION_CRIT) 5.0 else 1.0
             )
-            val baseRadiusRad = GameCatalog.harvestRadiusRadians(save.upgradeLevel(GameCatalog.UP_RADIUS))
+            val baseRadiusRad = GameCatalog.harvestRadiusRadians(save.upgradeLevel(GameCatalog.UP_RADIUS) + treeStats.radiusLevels)
             val magnetRadMult = if (skills.isMagnetActive) GameCatalog.magnetRadiusMult(magnetLvl) else 1.0f
             val overdriveRadMult = if (overdriveSec > 0.05f) 1.25f else 1.0f
             val radiusRad = (baseRadiusRad *
@@ -820,6 +825,7 @@ class BitHarvestViewModel(
             val dailyFleetSpeed = if (dailyActiveRule == DailyChallengeRule.SWARM_TURBO) 2.5 else 1.0
             val overclockSpeedMult = if (skills.isOverclockActive) GameCatalog.overclockSpeedMult(overclockLvl) else 1.0
             val workerSpeed = GameCatalog.workerSpeedMultiplier(save.upgradeLevel(GameCatalog.UP_SPEED)) *
+                treeStats.fleetSpeedMult *
                 (1.0 + save.upgradeLevel(GameCatalog.PT_SWARM_DRIVE) * 0.18) *
                 anomaly.roverSpeedMult *
                 doctrineFleetSpeed * dailyFleetSpeed * overclockSpeedMult
@@ -827,7 +833,7 @@ class BitHarvestViewModel(
             val doctrineFleetDmg = if (doctrine == ExpeditionDoctrine.SWARM) 1.55 else 1.0
             val dailyFleetDmg = if (dailyActiveRule == DailyChallengeRule.SWARM_TURBO) 1.80 else 1.0
             val overclockDmgMult = if (skills.isOverclockActive) GameCatalog.overclockDamageMult(overclockLvl) else 1.0
-            val fleetDmgMultiplier = doctrineFleetDmg * dailyFleetDmg * overclockDmgMult
+            val fleetDmgMultiplier = doctrineFleetDmg * dailyFleetDmg * overclockDmgMult * treeStats.fleetDamageMult
 
             val desiredScouts = GameCatalog.effectiveWorkerCount(save)
             val desiredDrillers = GameCatalog.effectiveDrillerCount(save)
@@ -1106,6 +1112,22 @@ class BitHarvestViewModel(
                     if (canTriggerChain && c.tier != CarrotTier.CLASSIC) {
                         if (chainDepth > 0) {
                             addPopup(c.nx, c.ny, c.nz, 0.0, isCrit = true, isBoss = false, customText = "CATENA ×${chainDepth + 1}!")
+                        }
+                        if (isPlayerLaser || chainDepth > 0) {
+                            val powerSfx = when (c.tier) {
+                                CarrotTier.CRYO -> GameSfx.POWER_CRYO
+                                CarrotTier.LIGHTNING -> GameSfx.POWER_LIGHTNING
+                                CarrotTier.MAGMA -> GameSfx.POWER_MAGMA
+                                CarrotTier.BIO_SPORE -> GameSfx.POWER_SPORE
+                                CarrotTier.PLASMA -> GameSfx.POWER_PLASMA
+                                CarrotTier.VOID -> GameSfx.POWER_VOID
+                                CarrotTier.PRISM -> GameSfx.POWER_PRISM
+                                CarrotTier.SOLAR_RING -> GameSfx.POWER_SOLAR
+                                CarrotTier.ROYAL_GOLD -> GameSfx.POWER_ROYAL
+                                CarrotTier.SUPERNOVA -> GameSfx.POWER_SUPERNOVA
+                                else -> null
+                            }
+                            if (powerSfx != null) tickSfx = powerSfx
                         }
                         when (c.tier) {
                             CarrotTier.TWIN -> {
@@ -2016,18 +2038,23 @@ class BitHarvestViewModel(
             rateAccumulatorSec = 0f
         }
 
-        // Celebratory 3D Planet Core Collapse burst the moment a planet hits 100% cleared!
+        // Unmistakable 3D + Full-Screen Planet Explosion the moment a planet hits 100% cleared!
         if (!daily.active && clearedFrac >= 0.999f && planetImplosionFiredGenId != planetGenCounter) {
             planetImplosionFiredGenId = planetGenCounter
-            addShockwave(0f, 1f, 0f, 1.05f, maxRadius = 0.85f, r = 1.0f, g = 0.86f, b = 0.24f)
-            addShockwave(0f, 0f, 1f, 1.05f, maxRadius = 0.80f, r = 0.18f, g = 0.96f, b = 0.62f, inward = true)
-            addShockwave(1f, 0f, 0f, 1.05f, maxRadius = 0.75f, r = 0.24f, g = 0.88f, b = 1.0f)
-            addSparksAt(0f, 0f, 1f, 1.12f, 1.0f, 0.88f, 0.28f, 12)
-            addSparksAt(0f, 1f, 0f, 1.12f, 0.24f, 0.96f, 0.72f, 10)
-            tickSfx = GameSfx.BOSS_VICTORY
+            explosionSec = 2.6f
+            addShockwave(0f, 0f, 1f, 1.05f, maxRadius = 1.25f, r = 1.0f, g = 0.88f, b = 0.24f)
+            addShockwave(0f, 0f, -1f, 1.05f, maxRadius = 1.25f, r = 1.0f, g = 0.88f, b = 0.24f)
+            addShockwave(0f, 1f, 0f, 1.05f, maxRadius = 1.15f, r = 0.18f, g = 0.98f, b = 0.64f)
+            addShockwave(0f, -1f, 0f, 1.05f, maxRadius = 1.15f, r = 0.24f, g = 0.88f, b = 1.0f)
+            addShockwave(1f, 0f, 0f, 1.05f, maxRadius = 1.15f, r = 1.0f, g = 0.56f, b = 0.18f)
+            addShockwave(-1f, 0f, 0f, 1.05f, maxRadius = 1.15f, r = 1.0f, g = 0.56f, b = 0.18f)
+            addSparksAt(0f, 0f, 1f, 1.14f, 1.0f, 0.90f, 0.30f, 14)
+            addSparksAt(0f, 0.7f, 0.7f, 1.14f, 0.24f, 0.98f, 0.72f, 12)
+            addSparksAt(0.7f, -0.5f, 0.5f, 1.14f, 1.0f, 0.62f, 0.20f, 12)
+            tickSfx = GameSfx.PLANET_EXPLOSION
             triggerRareHaptic = true
             forceUiPublish = true
-            banner = "🌟 ${planet.name.uppercase()} CONQUISTATO AL 100%! NUCLEO COLLASSATO — PRONTO AL WARP!"
+            banner = "💥 ${planet.name.uppercase()} CONQUISTATO AL 100%! ESPLOSIONE DEL NUCLEO!"
         }
 
         // Push O(dirty) cluster indices & 30Hz 3D simulation directly to OpenGL renderer (zero Compose recomposition!)
@@ -2098,6 +2125,7 @@ class BitHarvestViewModel(
                 activeSkills = skills,
                 dailyChallenge = nextDaily,
                 overdriveRemainingSec = overdriveSec,
+                planetExplosionSec = explosionSec,
                 bannerMessage = banner
             )
         }
@@ -2496,73 +2524,75 @@ class BitHarvestViewModel(
         }
     }
 
-    /** Unified Evolution Tree node purchase supporting Cash, Bit-Shards, and Prestige Points with parent prerequisites. */
+    /** Unified Evolution & Prestige Skill Tree node purchase with strict parent prerequisites & live 3D sync. */
     fun purchaseEvolutionNode(nodeId: String) {
-        val node = com.example.data.EvolutionCatalog.nodeById[nodeId] ?: return
+        val node = com.example.data.EvolutionCatalog.nodeById[nodeId] ?: run {
+            purchaseCoreUpgrade(nodeId)
+            return
+        }
         val curSave = workingState.save
         if (!com.example.data.EvolutionCatalog.isUnlocked(curSave, node)) {
             val parentTitle = node.parentId?.let { com.example.data.EvolutionCatalog.nodeById[it]?.shortTitle } ?: ""
             mutateState { it.copy(bannerMessage = "Richiede $parentTitle Lv.${node.parentMinLevel}!") }
             return
         }
-        when (node.currency) {
-            com.example.data.NodeCurrency.CASH -> {
-                purchaseCoreUpgrade(nodeId)
-            }
-            com.example.data.NodeCurrency.PRESTIGE_PTS -> {
-                if (nodeId !in com.example.data.EvolutionCatalog.bitPackedNodeIds) {
-                    purchasePrestigeTalent(nodeId)
-                    return
+        var bought = false
+        mutateState { state ->
+            val lvl = com.example.data.EvolutionCatalog.nodeLevel(state.save, nodeId)
+            if (lvl >= node.maxLevel) return@mutateState state
+            val cost = com.example.data.EvolutionCatalog.costForNextLevel(node, lvl)
+            val updatedSave = when (node.currency) {
+                com.example.data.NodeCurrency.CASH -> {
+                    if (state.save.cash < cost) return@mutateState state
+                    val nextUpgrades = com.example.data.EvolutionCatalog.withNodeLevel(state.save.upgrades, node, lvl + 1)
+                    state.save.copy(cash = (state.save.cash - cost).coerceAtLeast(0.0), upgrades = nextUpgrades)
                 }
-                var bought = false
-                mutateState { state ->
-                    val lvl = com.example.data.EvolutionCatalog.nodeLevel(state.save, nodeId)
-                    if (lvl >= node.maxLevel) return@mutateState state
-                    val cost = com.example.data.EvolutionCatalog.costForNextLevel(node, lvl).toLong()
-                    if (state.save.quantumCores < cost) return@mutateState state
-                    bought = true
-                    val nextUpgrades = com.example.data.EvolutionCatalog.withPackedNodeLevel(state.save.upgrades, nodeId, lvl + 1)
-                    val updatedSave = state.save.copy(
-                        quantumCores = (state.save.quantumCores - cost).coerceAtLeast(0L),
-                        upgrades = nextUpgrades
-                    )
-                    hasUnsavedChanges = true
-                    state.copy(
-                        save = updatedSave,
-                        bannerMessage = "⚡ EVOLUZIONE COSMICA: ${node.title} LV ${lvl + 1}!"
-                    )
-                }
-                if (bought) {
-                    emitSfx(GameSfx.UPGRADE_BUY)
-                    emitHaptic(strong = true)
-                    persistNow(forceCreate = !remoteDocumentExists)
-                }
-            }
-            com.example.data.NodeCurrency.BIT_SHARDS -> {
-                var bought = false
-                mutateState { state ->
-                    val lvl = com.example.data.EvolutionCatalog.nodeLevel(state.save, nodeId)
-                    if (lvl >= node.maxLevel) return@mutateState state
-                    val cost = com.example.data.EvolutionCatalog.costForNextLevel(node, lvl)
+                com.example.data.NodeCurrency.BIT_SHARDS -> {
                     if (state.save.storedBitShards < cost) return@mutateState state
-                    bought = true
-                    val nextUpgrades = com.example.data.EvolutionCatalog.withPackedNodeLevel(state.save.upgrades, nodeId, lvl + 1)
-                    val updatedSave = state.save.copy(
-                        storedBitShards = (state.save.storedBitShards - cost).coerceAtLeast(0.0),
-                        upgrades = nextUpgrades
-                    )
-                    hasUnsavedChanges = true
-                    state.copy(
-                        save = updatedSave,
-                        bannerMessage = "💎 MUTAZIONE PERMANENTE: ${node.title} LV ${lvl + 1}!"
-                    )
+                    val nextUpgrades = com.example.data.EvolutionCatalog.withNodeLevel(state.save.upgrades, node, lvl + 1)
+                    state.save.copy(storedBitShards = (state.save.storedBitShards - cost).coerceAtLeast(0.0), upgrades = nextUpgrades)
                 }
-                if (bought) {
-                    emitSfx(GameSfx.UPGRADE_BUY)
-                    emitHaptic(strong = true)
-                    persistNow(forceCreate = !remoteDocumentExists)
+                com.example.data.NodeCurrency.PRESTIGE_PTS -> {
+                    val longCost = cost.toLong()
+                    if (state.save.quantumCores < longCost) return@mutateState state
+                    val nextUpgrades = com.example.data.EvolutionCatalog.withNodeLevel(state.save.upgrades, node, lvl + 1)
+                    state.save.copy(quantumCores = (state.save.quantumCores - longCost).coerceAtLeast(0L), upgrades = nextUpgrades)
                 }
             }
+            bought = true
+            hasUnsavedChanges = true
+
+            val nextBases = PlanetWorldGenerator.generateBases(GameCatalog.effectiveBaseCount(updatedSave), state.currentPlanet)
+            val nextRovers = PlanetWorldGenerator.syncRovers(
+                latestRenderSnapshot.rovers,
+                GameCatalog.effectiveWorkerCount(updatedSave),
+                GameCatalog.effectiveDrillerCount(updatedSave),
+                GameCatalog.effectiveDroneCount(updatedSave),
+                nextBases,
+                state.currentPlanet
+            )
+            val treeStats = com.example.data.EvolutionCatalog.computeStats(updatedSave)
+            val nextSnap = latestRenderSnapshot.copy(
+                bases = nextBases,
+                rovers = nextRovers,
+                touchBeamRadiusRad = GameCatalog.harvestRadiusRadians(updatedSave.upgradeLevel(GameCatalog.UP_RADIUS) + treeStats.radiusLevels)
+            )
+            pushRenderSnapshot(nextSnap)
+
+            val prefix = when (node.currency) {
+                com.example.data.NodeCurrency.CASH -> "EVOLUZIONE"
+                com.example.data.NodeCurrency.BIT_SHARDS -> "💎 MUTAZIONE"
+                com.example.data.NodeCurrency.PRESTIGE_PTS -> "⚡ PRESTIGIO"
+            }
+            state.copy(
+                save = updatedSave,
+                bannerMessage = "$prefix: ${node.title} Lv.${lvl + 1} (${node.effectFormatter(lvl + 1)})!"
+            )
+        }
+        if (bought) {
+            emitSfx(GameSfx.UPGRADE_BUY)
+            emitHaptic(strong = true)
+            persistNow(forceCreate = !remoteDocumentExists)
         }
     }
 

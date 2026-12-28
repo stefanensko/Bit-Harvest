@@ -384,7 +384,9 @@ object GameCatalog {
         PT_MARKET_SURGE,
         PT_HYPER_START,
         "codex_0", "codex_1", "codex_2", "codex_3", "codex_4", "codex_5", "codex_6", "codex_7",
-        KEY_CODEX_EXT
+        KEY_CODEX_EXT,
+        EvolutionCatalog.KEY_EVO_B,
+        EvolutionCatalog.KEY_EVO_P
     )
 
     val coreUpgrades: List<PlanetUpgradeSpec> = listOf(
@@ -921,27 +923,50 @@ object GameCatalog {
     }
 
     private fun scaledPlanetAt(index: Int): PlanetSpec {
-        val safeIdx = index
-        if (safeIdx < handcraftedPlanets.size) {
-            return handcraftedPlanets[safeIdx]
-        }
-        val extra = safeIdx - handcraftedPlanets.size + 1
+        val safeIdx = index.coerceAtLeast(0)
         val template = handcraftedPlanets[safeIdx % handcraftedPlanets.size]
-        val last = handcraftedPlanets.last()
-        val scaleCarrots = 2.2.pow(extra)
-        val scaleHp = 3.8.pow(extra)
-        val scaleValue = 4.4.pow(extra)
-        val scalePrestige = 5.5.pow(extra)
-        val isBossPlanet = ((safeIdx + 1) % 3 == 0)
+        val isBossPlanet = ((safeIdx + 1) % 4 == 0) // Bosses at Planet 4, 8, 12, 16, 20, 24...
+
+        // Smooth 20-planet campaign curve (and infinite scaling beyond P#20):
+        // - Planet size grows smoothly from 0.60f (P#1) to 1.58f (P#20+)
+        // - Carrots grow steadily with planet level: 5K (P#1) -> ~220K (P#20) -> infinite!
+        // - HP grows at 2.45x/planet for genuine incremental walls requiring Evolution Tree & Prestige!
+        val radiusScale = (0.60f + safeIdx * 0.052f).coerceAtMost(1.58f)
+        val lonSectors = (8 + (safeIdx / 2) * 2).coerceIn(8, 16)
+        val latBands = (4 + safeIdx / 4).coerceIn(4, 8)
+        val totalCarrots = (5_000.0 * 1.22.pow(safeIdx)).coerceAtMost(1e15)
+        val visualClusters = (5_400 + safeIdx * 1_050).coerceIn(5_400, 26_000)
+        val baseHp = 28.0 * 2.45.pow(safeIdx)
+        val baseValue = 1.0 * 2.70.pow(safeIdx)
+        val prestigePerPct = (1.0 * 1.95.pow(safeIdx)).toLong().coerceAtLeast(1L)
+        val fullClearBonus = (prestigePerPct * 45L).coerceAtLeast(15L)
+
+        val bossNames = arrayOf(
+            "CRIOLITO ALFA",
+            "TITANO MAGMA",
+            "ARCONTE DEL VUOTO",
+            "COLOSSO PRISMATICO",
+            "IMPERATORE HYPERION"
+        )
+        val bossSubtitles = arrayOf(
+            "Guardiano del Primo Sigillo",
+            "Signore delle Fucine Profonde",
+            "Divoratore di Gravità",
+            "Custode della Matrice",
+            "Divoratore di Stelle"
+        )
         val proceduralBoss = if (isBossPlanet) {
+            val bossOrdinal = (safeIdx + 1) / 4 - 1
+            val bName = if (bossOrdinal < bossNames.size) bossNames[bossOrdinal] else "GUARDIANO Ω-${safeIdx + 1}"
+            val bSub = if (bossOrdinal < bossSubtitles.size) bossSubtitles[bossOrdinal] else "Entità del Settore Profondo"
             PlanetBossSpec(
-                name = "GUARDIANO Ω-${safeIdx + 1}",
-                subtitle = "Entità del Settore Profondo",
-                maxHp = last.boss!!.maxHp * scaleHp,
-                shieldNodeHp = last.boss.shieldNodeHp * scaleHp,
+                name = bName,
+                subtitle = bSub,
+                maxHp = baseHp * 115.0,
+                shieldNodeHp = baseHp * 22.0,
                 timeLimitSec = 65f,
-                rewardCashBonus = last.boss.rewardCashBonus * scaleValue,
-                rewardPrestigeBonus = (last.boss.rewardPrestigeBonus * scalePrestige).toLong().coerceAtLeast(1_000_000L),
+                rewardCashBonus = baseValue * totalCarrots * 0.45,
+                rewardPrestigeBonus = (fullClearBonus * 2L).coerceAtLeast(50L),
                 coreColor = template.veinColor,
                 shieldColor = template.atmosphereColor
             )
@@ -949,57 +974,58 @@ object GameCatalog {
 
         return template.copy(
             index = safeIdx,
-            name = "Settore Ω-${safeIdx + 1}",
-            subtitle = if (isBossPlanet) "Pianeta Profondo • PIANETA BOSS" else "Pianeta Profondo #${safeIdx + 1}",
-            planetRadiusScale = (1.40f + extra * 0.03f).coerceAtMost(1.56f),
-            lonSectors = 16,
-            latBands = 8,
-            totalCarrots = (last.totalCarrots * scaleCarrots).coerceAtMost(1e15),
-            visualClusters = (24_600 + extra * 500).coerceAtMost(26_000),
-            baseCarrotHp = last.baseCarrotHp * scaleHp,
-            baseCarrotValue = last.baseCarrotValue * scaleValue,
-            prestigePerPercent = (last.prestigePerPercent * scalePrestige).toLong().coerceAtLeast(last.prestigePerPercent),
-            fullClearBonus = (last.fullClearBonus * scalePrestige).toLong().coerceAtLeast(last.fullClearBonus),
-            geologySeed = 15.0f + safeIdx * 1.91f,
+            name = "Settore #${safeIdx + 1}",
+            subtitle = if (isBossPlanet) "PIANETA BOSS #${safeIdx + 1}" else "Mondo #${safeIdx + 1}",
+            planetRadiusScale = radiusScale,
+            lonSectors = lonSectors,
+            latBands = latBands,
+            totalCarrots = totalCarrots,
+            visualClusters = visualClusters,
+            baseCarrotHp = baseHp,
+            baseCarrotValue = baseValue,
+            prestigePerPercent = prestigePerPct,
+            fullClearBonus = fullClearBonus,
+            geologySeed = 1.5f + safeIdx * 1.91f,
             musicThemeId = safeIdx % 9,
             boss = proceduralBoss
         )
     }
 
     fun laserDamage(level: Int): Double {
-        // True incremental curve: starts gentle at 1.0 DMG/tick (~2.0s per starter carrot), then explodes with upgrades!
+        // True weighty incremental start: 0.24 DMG/tick (~7.2 DPS vs 28 HP starter carrots = ~3.8s per carrot at Lv.0!)
         val milestones = level / 25
-        return (1.0 + level * 0.85) * 1.42.pow(milestones)
+        return (0.24 + level * 0.14) * 1.35.pow(milestones)
     }
 
     fun effectiveGlobalDamage(save: PlayerSave, relicBonusSum: Double): Double {
         val dmgLvl = save.upgradeLevel(UP_DAMAGE)
-        val baseLvl = save.upgradeLevel(UP_BASES)
+        val baseLvl = effectiveBaseCount(save)
+        val tree = EvolutionCatalog.computeStats(save)
         val ptDmg = 1.0 + save.upgradeLevel(PT_QUANTUM_YIELD) * 0.25
         val prestigeMult = totalPrestigeMultiplier(save)
         return laserDamage(dmgLvl) *
-            EvolutionCatalog.milestoneMultiplier(dmgLvl) *
+            (1.0 + tree.damageAddPct) *
+            tree.damageMult *
             baseSynergyMultiplier(baseLvl) *
             ptDmg *
-            EvolutionCatalog.anomalyMasteryMult(save) *
+            tree.anomalyMasteryMult *
             (1.0 + (prestigeMult - 1.0) * 0.55) *
             (1.0 + relicBonusSum)
     }
 
-    fun critChance(level: Int): Float = (0.04f + level * 0.0075f).coerceAtMost(0.50f)
+    fun critChance(level: Int): Float = (0.03f + level * 0.0075f).coerceAtMost(0.50f)
 
     fun critMultiplier(level: Int): Double = 2.0 + level * 0.06
 
     fun valueMultiplier(level: Int): Double {
         val milestones = level / 25
-        return (1.0 + level * 0.22) * 1.35.pow(milestones)
+        return (1.0 + level * 0.20) * 1.32.pow(milestones)
     }
 
     fun sectorBonusMultiplier(level: Int): Double = 1.0 + level * 0.22
 
     fun harvestRadiusRadians(level: Int): Float {
-        // Starts as a tight surgical precision beam (0.058 rad) and grows visibly with every Larghezza level!
-        return (0.058f + level * 0.0072f).coerceAtMost(0.42f)
+        return (0.056f + level * 0.0072f).coerceAtMost(0.42f)
     }
 
     fun workerSpeedMultiplier(level: Int): Double = 1.0 + level * 0.11
@@ -1007,22 +1033,25 @@ object GameCatalog {
     fun baseSynergyMultiplier(baseLevel: Int): Double = 1.0 + baseLevel * 0.15
 
     fun effectiveWorkerCount(save: PlayerSave): Int {
-        // Pure incremental start: 0 free rovers! Player unlocks their first Rover Scout by earning & paying!
         val bought = save.upgradeLevel(UP_WORKERS)
         val baseBonus = save.upgradeLevel(UP_BASES)
         val prestigeBonus = if (save.hardForkCount >= 1L) 2 else 0
         val talentBonus = save.upgradeLevel(PT_HYPER_START)
-        return (bought + baseBonus + prestigeBonus + talentBonus).coerceAtLeast(0)
+        val treeBonus = EvolutionCatalog.computeStats(save).extraScouts
+        return (bought + baseBonus + prestigeBonus + talentBonus + treeBonus).coerceAtLeast(0)
     }
 
-    fun effectiveDrillerCount(save: PlayerSave): Int = save.upgradeLevel(UP_DRILL_ROVERS)
+    fun effectiveDrillerCount(save: PlayerSave): Int =
+        save.upgradeLevel(UP_DRILL_ROVERS) + EvolutionCatalog.computeStats(save).extraDrillers
 
-    fun effectiveDroneCount(save: PlayerSave): Int = save.upgradeLevel(UP_DRONE_ROVERS)
+    fun effectiveDroneCount(save: PlayerSave): Int =
+        save.upgradeLevel(UP_DRONE_ROVERS) + EvolutionCatalog.computeStats(save).extraDrones
 
     fun effectiveTotalFleetCount(save: PlayerSave): Int =
         effectiveWorkerCount(save) + effectiveDrillerCount(save) + effectiveDroneCount(save)
 
-    fun effectiveBaseCount(save: PlayerSave): Int = save.upgradeLevel(UP_BASES).coerceAtLeast(0)
+    fun effectiveBaseCount(save: PlayerSave): Int =
+        (save.upgradeLevel(UP_BASES) + EvolutionCatalog.computeStats(save).extraBases).coerceAtLeast(0)
 
     // ---- Active Skill Scaling Formulas (balanced at L1, awesome at L10..L20!) ----
     fun pulseMaxTargets(level: Int): Int = if (level <= 0) 0 else (12 + level * 6).coerceAtMost(140)
@@ -1039,7 +1068,15 @@ object GameCatalog {
     fun magnetDurationSec(level: Int): Float = if (level <= 0) 0f else (6.5f + level * 0.65f).coerceAtMost(19.5f)
     fun magnetCooldownSec(level: Int): Float = (44f - (level - 1).coerceAtLeast(0) * 1.1f).coerceAtLeast(22f)
 
-    fun skillLevel(save: PlayerSave, skill: ActiveSkillType): Int = skillUpgradeLevel(save, skill.upgradeId)
+    fun skillLevel(save: PlayerSave, skill: ActiveSkillType): Int {
+        val tree = EvolutionCatalog.computeStats(save)
+        val treeLvl = when (skill) {
+            ActiveSkillType.ORBITAL_PULSE -> tree.pulseLevel
+            ActiveSkillType.SWARM_OVERCLOCK -> tree.overclockLevel
+            ActiveSkillType.SOLAR_MAGNET -> tree.magnetLevel
+        }
+        return skillUpgradeLevel(save, skill.upgradeId) + treeLvl
+    }
 
     fun skillCooldownForSave(save: PlayerSave, skill: ActiveSkillType): Float {
         val lvl = skillLevel(save, skill).coerceAtLeast(1)
@@ -1132,10 +1169,11 @@ object GameCatalog {
 
     fun preservePermanentOnPrestige(upgrades: Map<String, Long>): MutableMap<String, Long> {
         val preserved = upgrades.filterKeys { it in permanentKeys }.toMutableMap()
-        // Keep doctrine, laserSkin, skinMask (bits 0..15) AND permanent Mutation/Prestige nodes (bits 40..59),
-        // while resetting active skill levels (bits 16..39) to 0!
+        // Keep doctrine, laserSkin, skinMask (bits 0..15) and reset active skill levels (bits 16..39) to 0
         val permLoadout = readLoadoutPack(upgrades) and 0x0FFFFF000000FFFFL
         preserved[KEY_LOADOUT_PACK] = permLoadout
+        // Reset Cash Evolution Tree nodes while preserving Bit-Shard Mutations & Cosmic Prestige Tree!
+        EvolutionCatalog.resetCashNodesOnPrestige(preserved)
         return preserved
     }
 
