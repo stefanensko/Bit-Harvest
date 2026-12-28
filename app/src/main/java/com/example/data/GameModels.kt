@@ -936,8 +936,8 @@ object GameCatalog {
         val latBands = (4 + safeIdx / 4).coerceIn(4, 8)
         val totalCarrots = (5_000.0 * 1.22.pow(safeIdx)).coerceAtMost(1e15)
         val visualClusters = (5_400 + safeIdx * 1_050).coerceIn(5_400, 26_000)
-        val baseHp = 28.0 * 2.45.pow(safeIdx)
-        val baseValue = 1.0 * 2.70.pow(safeIdx)
+        val baseHp = 9.5 * 2.35.pow(safeIdx)
+        val baseValue = 1.0 * 2.65.pow(safeIdx)
         val prestigePerPct = (1.0 * 1.95.pow(safeIdx)).toLong().coerceAtLeast(1L)
         val fullClearBonus = (prestigePerPct * 45L).coerceAtLeast(15L)
 
@@ -992,9 +992,9 @@ object GameCatalog {
     }
 
     fun laserDamage(level: Int): Double {
-        // True weighty incremental start: 0.24 DMG/tick (~7.2 DPS vs 28 HP starter carrots = ~3.8s per carrot at Lv.0!)
+        // Balanced snappy start: 0.36 DMG/tick (~10.8 DPS vs 9.5 HP starter carrots = ~0.88s per carrot at Lv.0!)
         val milestones = level / 25
-        return (0.24 + level * 0.14) * 1.35.pow(milestones)
+        return (0.36 + level * 0.16) * 1.35.pow(milestones)
     }
 
     fun isDailyChampionBuffActive(save: PlayerSave): Boolean =

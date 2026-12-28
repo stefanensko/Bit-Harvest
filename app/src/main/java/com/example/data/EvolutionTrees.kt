@@ -152,10 +152,14 @@ data class EvolutionTreeStats(
 )
 
 object EvolutionCatalog {
-    // 3 packed 64-bit keys = 48 nodes of 4 bits each (levels 0..15), keeping total Firestore keys <= 22 <= 30!
-    const val KEY_EVO_A = "evo_a"   // Evolution Tree nodes 0..15
-    const val KEY_EVO_B = "evo_b"   // Evolution Tree nodes 16..31
-    const val KEY_EVO_P = "evo_p"   // Permanent Prestige Tree nodes 0..13
+    // 4 packed 64-bit keys × 10 slots × 6 bits each (levels 0..63), keeping total Firestore keys <= 23 <= 30!
+    const val KEY_EVO_A = "evo_a"   // Cash Laser branch (slots 0..8)
+    const val KEY_EVO_B = "evo_b"   // Cash Fleet branch (slots 0..6)
+    const val KEY_EVO_C = "evo_c"   // Cash Economy (slots 0..5) + Permanent Bit-Shard Mutations (slots 6..9)
+    const val KEY_EVO_P = "evo_p"   // Permanent Prestige Tree (slots 0..8)
+
+    private const val BITS_PER_SLOT = 6
+    private const val SLOT_MASK = 0x3FL
 
     val evoTreeNodes: List<EvolutionNodeSpec> = listOf(
         // ==================== CENTER ROOT ====================
@@ -163,11 +167,11 @@ object EvolutionCatalog {
             id = "e_core", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.LASER,
             currency = NodeCurrency.CASH, icon = NodeIconKind.CORE,
             title = "Innesco Laser", shortTitle = "Innesco",
-            description = "Il cuore del tuo raggio estrattore. +12% Danno Laser per livello.",
+            description = "Il cuore del tuo raggio estrattore. +14% Danno Laser per livello.",
             gx = 0f, gy = 0f, isKeystone = true,
-            parentId = null, parentMinLevel = 0, maxLevel = 10,
-            baseCost = 8.0, costGrowth = 1.55, packKey = KEY_EVO_A, packSlot = 0,
-            effectFormatter = { l -> "+${l * 12}% DMG" }
+            parentId = null, parentMinLevel = 0, maxLevel = 30,
+            baseCost = 8.0, costGrowth = 1.38, packKey = KEY_EVO_A, packSlot = 0,
+            effectFormatter = { l -> "+${l * 14}% DMG" }
         ),
 
         // ==================== NORTH BRANCH: LASER & CRIT (8 nodes) ====================
@@ -175,18 +179,18 @@ object EvolutionCatalog {
             id = "e_dmg1", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.LASER,
             currency = NodeCurrency.CASH, icon = NodeIconKind.DAMAGE,
             title = "Lente Focalizzata", shortTitle = "Danno I",
-            description = "+10% Danno Laser per livello. Apre i rami di potenza superiore.",
-            gx = 0f, gy = -1f, parentId = "e_core", parentMinLevel = 1, maxLevel = 10,
-            baseCost = 18.0, costGrowth = 1.55, packKey = KEY_EVO_A, packSlot = 1,
-            effectFormatter = { l -> "+${l * 10}% DMG" }
+            description = "+16% Danno Laser per livello. Apre i rami di potenza superiore.",
+            gx = 0f, gy = -1f, parentId = "e_core", parentMinLevel = 1, maxLevel = 30,
+            baseCost = 20.0, costGrowth = 1.40, packKey = KEY_EVO_A, packSlot = 1,
+            effectFormatter = { l -> "+${l * 16}% DMG" }
         ),
         EvolutionNodeSpec(
             id = "e_crit1", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.LASER,
             currency = NodeCurrency.CASH, icon = NodeIconKind.CRIT,
             title = "Impulso Critico", shortTitle = "Crit I",
-            description = "+2% Probabilità Critico e +15% Danno Critico per livello.",
-            gx = -1f, gy = -1.6f, parentId = "e_dmg1", parentMinLevel = 2, maxLevel = 8,
-            baseCost = 45.0, costGrowth = 1.65, packKey = KEY_EVO_A, packSlot = 2,
+            description = "+2% Probabilità Critico e +18% Danno Critico per livello.",
+            gx = -1f, gy = -1.6f, parentId = "e_dmg1", parentMinLevel = 2, maxLevel = 18,
+            baseCost = 45.0, costGrowth = 1.48, packKey = KEY_EVO_A, packSlot = 2,
             effectFormatter = { l -> "+${l * 2}% Crit" }
         ),
         EvolutionNodeSpec(
@@ -194,26 +198,26 @@ object EvolutionCatalog {
             currency = NodeCurrency.CASH, icon = NodeIconKind.RADIUS,
             title = "Fascio Ampio", shortTitle = "Raggio I",
             description = "Allarga il cerchio del laser per colpire più carote insieme.",
-            gx = 1f, gy = -1.6f, parentId = "e_dmg1", parentMinLevel = 2, maxLevel = 8,
-            baseCost = 55.0, costGrowth = 1.70, packKey = KEY_EVO_A, packSlot = 3,
-            effectFormatter = { l -> "+${l * 8}% Raggio" }
+            gx = 1f, gy = -1.6f, parentId = "e_dmg1", parentMinLevel = 2, maxLevel = 18,
+            baseCost = 55.0, costGrowth = 1.50, packKey = KEY_EVO_A, packSlot = 3,
+            effectFormatter = { l -> "+${l * 7}% Raggio" }
         ),
         EvolutionNodeSpec(
             id = "e_dmg_k1", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.LASER,
             currency = NodeCurrency.CASH, icon = NodeIconKind.DAMAGE,
-            title = "Sovraccarico Ottico", shortTitle = "DMG ×1.8",
-            description = "PIETRA MILIARE: moltiplica ×1.8 il Danno Laser per livello!",
-            gx = 0f, gy = -2.4f, isKeystone = true, parentId = "e_dmg1", parentMinLevel = 4, maxLevel = 5,
-            baseCost = 320.0, costGrowth = 3.2, packKey = KEY_EVO_A, packSlot = 4,
-            effectFormatter = { l -> if (l == 0) "×1.8 DMG" else "×${String.format("%.1f", 1.8.pow(l))}" }
+            title = "Sovraccarico Ottico", shortTitle = "DMG ×1.75",
+            description = "PIETRA MILIARE: moltiplica ×1.75 il Danno Laser per livello!",
+            gx = 0f, gy = -2.4f, isKeystone = true, parentId = "e_dmg1", parentMinLevel = 4, maxLevel = 12,
+            baseCost = 280.0, costGrowth = 2.65, packKey = KEY_EVO_A, packSlot = 4,
+            effectFormatter = { l -> if (l == 0) "×1.75 DMG" else "×${NumberFormatter.formatCompact(1.75.pow(l), 1)}" }
         ),
         EvolutionNodeSpec(
             id = "e_pulse", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.LASER,
             currency = NodeCurrency.CASH, icon = NodeIconKind.PULSE,
             title = "Impulso Orbitale", shortTitle = "Impulso",
             description = "PIETRA MILIARE: sblocca e potenzia l'abilità attiva Impulso Orbitale!",
-            gx = -1.8f, gy = -2.6f, isKeystone = true, parentId = "e_crit1", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 260.0, costGrowth = 2.15, packKey = KEY_EVO_A, packSlot = 5,
+            gx = -1.8f, gy = -2.6f, isKeystone = true, parentId = "e_crit1", parentMinLevel = 2, maxLevel = 20,
+            baseCost = 240.0, costGrowth = 1.65, packKey = KEY_EVO_A, packSlot = 5,
             effectFormatter = { l -> if (l == 0) "Sblocca" else "Lv.$l Impulso" }
         ),
         EvolutionNodeSpec(
@@ -221,37 +225,37 @@ object EvolutionCatalog {
             currency = NodeCurrency.CASH, icon = NodeIconKind.OVERCLOCK,
             title = "Overclock Sciame", shortTitle = "Overclock",
             description = "PIETRA MILIARE: sblocca e potenzia l'abilità attiva Overclock!",
-            gx = 1.8f, gy = -2.6f, isKeystone = true, parentId = "e_rad1", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 340.0, costGrowth = 2.20, packKey = KEY_EVO_A, packSlot = 6,
+            gx = 1.8f, gy = -2.6f, isKeystone = true, parentId = "e_rad1", parentMinLevel = 2, maxLevel = 20,
+            baseCost = 320.0, costGrowth = 1.68, packKey = KEY_EVO_A, packSlot = 6,
             effectFormatter = { l -> if (l == 0) "Sblocca" else "Lv.$l Overcl." }
         ),
         EvolutionNodeSpec(
             id = "e_crit2", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.LASER,
             currency = NodeCurrency.CASH, icon = NodeIconKind.CRIT,
             title = "Lama Quantica", shortTitle = "Crit II",
-            description = "+3% Critico e +35% Moltiplicatore Critico per livello.",
-            gx = -0.9f, gy = -3.4f, parentId = "e_dmg_k1", parentMinLevel = 1, maxLevel = 8,
-            baseCost = 2_400.0, costGrowth = 2.1, packKey = KEY_EVO_A, packSlot = 7,
-            effectFormatter = { l -> "+${l * 3}% / +${l * 35}%" }
+            description = "+2.5% Critico e +35% Moltiplicatore Critico per livello.",
+            gx = -0.9f, gy = -3.4f, parentId = "e_dmg_k1", parentMinLevel = 1, maxLevel = 18,
+            baseCost = 2_200.0, costGrowth = 1.58, packKey = KEY_EVO_A, packSlot = 7,
+            effectFormatter = { l -> "+${String.format("%.1f", l * 2.5f)}% / +${l * 35}%" }
         ),
         EvolutionNodeSpec(
             id = "e_dmg_k2", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.LASER,
             currency = NodeCurrency.CASH, icon = NodeIconKind.DAMAGE,
-            title = "Cannone Solare", shortTitle = "DMG ×2.5",
-            description = "PIETRA MILIARE: moltiplica ×2.5 tutto il danno per livello!",
-            gx = 0.9f, gy = -3.4f, isKeystone = true, parentId = "e_dmg_k1", parentMinLevel = 2, maxLevel = 5,
-            baseCost = 18_000.0, costGrowth = 4.2, packKey = KEY_EVO_A, packSlot = 8,
-            effectFormatter = { l -> if (l == 0) "×2.5 DMG" else "×${NumberFormatter.formatCompact(2.5.pow(l), 1)}" }
+            title = "Cannone Solare", shortTitle = "DMG ×2.3",
+            description = "PIETRA MILIARE: moltiplica ×2.3 tutto il danno per livello!",
+            gx = 0.9f, gy = -3.4f, isKeystone = true, parentId = "e_dmg_k1", parentMinLevel = 2, maxLevel = 10,
+            baseCost = 14_000.0, costGrowth = 3.20, packKey = KEY_EVO_A, packSlot = 8,
+            effectFormatter = { l -> if (l == 0) "×2.3 DMG" else "×${NumberFormatter.formatCompact(2.3.pow(l), 1)}" }
         ),
 
-        // ==================== WEST BRANCH: FLOTTA & BASI (8 nodes) ====================
+        // ==================== WEST BRANCH: FLOTTA & BASI (7 nodes in KEY_EVO_B) ====================
         EvolutionNodeSpec(
             id = "e_rover1", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.FLEET,
             currency = NodeCurrency.CASH, icon = NodeIconKind.ROVER,
             title = "Rover Raccoglitore", shortTitle = "Rover I",
             description = "Schiera +1 Rover autonomo 3D sulla superficie per livello.",
-            gx = -1.2f, gy = 0f, parentId = "e_core", parentMinLevel = 1, maxLevel = 10,
-            baseCost = 25.0, costGrowth = 1.65, packKey = KEY_EVO_A, packSlot = 9,
+            gx = -1.2f, gy = 0f, parentId = "e_core", parentMinLevel = 1, maxLevel = 25,
+            baseCost = 24.0, costGrowth = 1.44, packKey = KEY_EVO_B, packSlot = 0,
             effectFormatter = { l -> "+$l Rover" }
         ),
         EvolutionNodeSpec(
@@ -259,8 +263,8 @@ object EvolutionCatalog {
             currency = NodeCurrency.CASH, icon = NodeIconKind.SPEED,
             title = "Motori Ioni", shortTitle = "Velocità I",
             description = "+12% velocità di spostamento e scavo di tutta la flotta.",
-            gx = -2.2f, gy = -0.7f, parentId = "e_rover1", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 70.0, costGrowth = 1.68, packKey = KEY_EVO_A, packSlot = 10,
+            gx = -2.2f, gy = -0.7f, parentId = "e_rover1", parentMinLevel = 2, maxLevel = 25,
+            baseCost = 65.0, costGrowth = 1.44, packKey = KEY_EVO_B, packSlot = 1,
             effectFormatter = { l -> "+${l * 12}% Vel." }
         ),
         EvolutionNodeSpec(
@@ -268,8 +272,8 @@ object EvolutionCatalog {
             currency = NodeCurrency.CASH, icon = NodeIconKind.BASE,
             title = "Avamposti 3D", shortTitle = "Basi 3D",
             description = "PIETRA MILIARE: costruisce Basi 3D (+18% sinergia globale ognuna!).",
-            gx = -2.2f, gy = 0.8f, isKeystone = true, parentId = "e_rover1", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 180.0, costGrowth = 2.05, packKey = KEY_EVO_A, packSlot = 11,
+            gx = -2.2f, gy = 0.8f, isKeystone = true, parentId = "e_rover1", parentMinLevel = 2, maxLevel = 20,
+            baseCost = 160.0, costGrowth = 1.62, packKey = KEY_EVO_B, packSlot = 2,
             effectFormatter = { l -> "$l Basi (+${l * 18}%)" }
         ),
         EvolutionNodeSpec(
@@ -277,8 +281,8 @@ object EvolutionCatalog {
             currency = NodeCurrency.CASH, icon = NodeIconKind.DRILL,
             title = "Rover Trivella", shortTitle = "Trivelle",
             description = "PIETRA MILIARE: unità pesanti ad altissimo danno contro carote rare!",
-            gx = -3.3f, gy = -1.1f, isKeystone = true, parentId = "e_speed1", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 420.0, costGrowth = 1.95, packKey = KEY_EVO_A, packSlot = 12,
+            gx = -3.3f, gy = -1.1f, isKeystone = true, parentId = "e_speed1", parentMinLevel = 2, maxLevel = 20,
+            baseCost = 380.0, costGrowth = 1.60, packKey = KEY_EVO_B, packSlot = 3,
             effectFormatter = { l -> "$l Trivelle" }
         ),
         EvolutionNodeSpec(
@@ -286,93 +290,93 @@ object EvolutionCatalog {
             currency = NodeCurrency.CASH, icon = NodeIconKind.DRONE,
             title = "Droni Orbitali", shortTitle = "Droni",
             description = "PIETRA MILIARE: droni veloci che sorvolano oceani e colpiscono ad area!",
-            gx = -3.3f, gy = 1.1f, isKeystone = true, parentId = "e_base1", parentMinLevel = 1, maxLevel = 10,
-            baseCost = 650.0, costGrowth = 2.0, packKey = KEY_EVO_A, packSlot = 13,
+            gx = -3.3f, gy = 1.1f, isKeystone = true, parentId = "e_base1", parentMinLevel = 1, maxLevel = 20,
+            baseCost = 580.0, costGrowth = 1.62, packKey = KEY_EVO_B, packSlot = 4,
             effectFormatter = { l -> "$l Droni" }
         ),
         EvolutionNodeSpec(
             id = "e_fleet_dmg", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.FLEET,
             currency = NodeCurrency.CASH, icon = NodeIconKind.ROVER,
             title = "Armatura Sciame", shortTitle = "Danno Flotta",
-            description = "+25% danno inflitto da tutti i Rover, Trivelle e Droni!",
-            gx = -3.4f, gy = 0f, parentId = "e_speed1", parentMinLevel = 3, maxLevel = 10,
-            baseCost = 1_500.0, costGrowth = 1.90, packKey = KEY_EVO_A, packSlot = 14,
-            effectFormatter = { l -> "+${l * 25}% Flotta" }
+            description = "+28% danno inflitto da tutti i Rover, Trivelle e Droni!",
+            gx = -3.4f, gy = 0f, parentId = "e_speed1", parentMinLevel = 3, maxLevel = 25,
+            baseCost = 1_300.0, costGrowth = 1.52, packKey = KEY_EVO_B, packSlot = 5,
+            effectFormatter = { l -> "+${l * 28}% Flotta" }
         ),
         EvolutionNodeSpec(
             id = "e_rover2", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.FLEET,
             currency = NodeCurrency.CASH, icon = NodeIconKind.ROVER,
             title = "Sciame Pesante", shortTitle = "Rover II",
             description = "+2 Rover autonomi extra per livello!",
-            gx = -4.3f, gy = 0f, isKeystone = true, parentId = "e_fleet_dmg", parentMinLevel = 2, maxLevel = 8,
-            baseCost = 14_000.0, costGrowth = 2.45, packKey = KEY_EVO_A, packSlot = 15,
+            gx = -4.3f, gy = 0f, isKeystone = true, parentId = "e_fleet_dmg", parentMinLevel = 2, maxLevel = 15,
+            baseCost = 12_000.0, costGrowth = 1.85, packKey = KEY_EVO_B, packSlot = 6,
             effectFormatter = { l -> "+${l * 2} Rover" }
         ),
 
-        // ==================== EAST BRANCH: ECONOMIA & CREDITI (7 nodes) ====================
+        // ==================== EAST BRANCH: ECONOMIA & CREDITI (6 nodes in KEY_EVO_C slots 0..5) ====================
         EvolutionNodeSpec(
             id = "e_val1", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.MUTATIONS,
             currency = NodeCurrency.CASH, icon = NodeIconKind.VALUE,
             title = "Raffineria Radici", shortTitle = "Valore I",
-            description = "+16% Crediti da ogni carota raccolta per livello.",
-            gx = 1.2f, gy = 0f, parentId = "e_core", parentMinLevel = 1, maxLevel = 12,
-            baseCost = 22.0, costGrowth = 1.60, packKey = KEY_EVO_B, packSlot = 0,
-            effectFormatter = { l -> "+${l * 16}% $" }
+            description = "+18% Crediti da ogni carota raccolta per livello.",
+            gx = 1.2f, gy = 0f, parentId = "e_core", parentMinLevel = 1, maxLevel = 30,
+            baseCost = 22.0, costGrowth = 1.40, packKey = KEY_EVO_C, packSlot = 0,
+            effectFormatter = { l -> "+${l * 18}% $" }
         ),
         EvolutionNodeSpec(
             id = "e_sector1", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.MUTATIONS,
             currency = NodeCurrency.CASH, icon = NodeIconKind.SECTOR,
             title = "Premio Spicchi", shortTitle = "Spicchi",
-            description = "+28% bonus crediti al completamento al 100% di ogni spicchio!",
-            gx = 2.2f, gy = -0.7f, parentId = "e_val1", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 90.0, costGrowth = 1.72, packKey = KEY_EVO_B, packSlot = 1,
-            effectFormatter = { l -> "+${l * 28}% Spicchio" }
+            description = "+30% bonus crediti al completamento al 100% di ogni spicchio!",
+            gx = 2.2f, gy = -0.7f, parentId = "e_val1", parentMinLevel = 2, maxLevel = 25,
+            baseCost = 85.0, costGrowth = 1.45, packKey = KEY_EVO_C, packSlot = 1,
+            effectFormatter = { l -> "+${l * 30}% Spicchio" }
         ),
         EvolutionNodeSpec(
             id = "e_magnet", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.MUTATIONS,
             currency = NodeCurrency.CASH, icon = NodeIconKind.MAGNET,
             title = "Magnete Cosmico", shortTitle = "Magnete",
             description = "PIETRA MILIARE: sblocca e potenzia l'abilità attiva Magnete!",
-            gx = 2.2f, gy = 0.8f, isKeystone = true, parentId = "e_val1", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 280.0, costGrowth = 2.15, packKey = KEY_EVO_B, packSlot = 2,
+            gx = 2.2f, gy = 0.8f, isKeystone = true, parentId = "e_val1", parentMinLevel = 2, maxLevel = 20,
+            baseCost = 260.0, costGrowth = 1.65, packKey = KEY_EVO_C, packSlot = 2,
             effectFormatter = { l -> if (l == 0) "Sblocca" else "Lv.$l Magnete" }
         ),
         EvolutionNodeSpec(
             id = "e_val_k1", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.MUTATIONS,
             currency = NodeCurrency.CASH, icon = NodeIconKind.VALUE,
-            title = "Mercato Quantico", shortTitle = "Crediti ×1.9",
-            description = "PIETRA MILIARE: moltiplica ×1.9 tutti i crediti per livello!",
-            gx = 3.3f, gy = 0f, isKeystone = true, parentId = "e_val1", parentMinLevel = 4, maxLevel = 6,
-            baseCost = 1_200.0, costGrowth = 3.4, packKey = KEY_EVO_B, packSlot = 3,
-            effectFormatter = { l -> if (l == 0) "×1.9 $" else "×${NumberFormatter.formatCompact(1.9.pow(l), 1)}" }
+            title = "Mercato Quantico", shortTitle = "Crediti ×1.85",
+            description = "PIETRA MILIARE: moltiplica ×1.85 tutti i crediti per livello!",
+            gx = 3.3f, gy = 0f, isKeystone = true, parentId = "e_val1", parentMinLevel = 4, maxLevel = 12,
+            baseCost = 1_100.0, costGrowth = 2.75, packKey = KEY_EVO_C, packSlot = 3,
+            effectFormatter = { l -> if (l == 0) "×1.85 $" else "×${NumberFormatter.formatCompact(1.85.pow(l), 1)}" }
         ),
         EvolutionNodeSpec(
             id = "e_val2", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.MUTATIONS,
             currency = NodeCurrency.CASH, icon = NodeIconKind.VALUE,
             title = "Estrazione Aurea", shortTitle = "Valore II",
-            description = "+30% Crediti extra su tutte le carote per livello.",
-            gx = 4.3f, gy = -0.6f, parentId = "e_val_k1", parentMinLevel = 1, maxLevel = 10,
-            baseCost = 16_000.0, costGrowth = 2.1, packKey = KEY_EVO_B, packSlot = 4,
-            effectFormatter = { l -> "+${l * 30}% $" }
+            description = "+32% Crediti extra su tutte le carote per livello.",
+            gx = 4.3f, gy = -0.6f, parentId = "e_val_k1", parentMinLevel = 1, maxLevel = 25,
+            baseCost = 14_000.0, costGrowth = 1.54, packKey = KEY_EVO_C, packSlot = 4,
+            effectFormatter = { l -> "+${l * 32}% $" }
         ),
         EvolutionNodeSpec(
             id = "e_rad2", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.LASER,
             currency = NodeCurrency.CASH, icon = NodeIconKind.RADIUS,
             title = "Onda Planetaria", shortTitle = "Raggio II",
-            description = "Espande ulteriormente il raggio di raccolta del laser (+12%/lv).",
-            gx = 4.3f, gy = 0.6f, parentId = "e_val_k1", parentMinLevel = 1, maxLevel = 8,
-            baseCost = 24_000.0, costGrowth = 2.25, packKey = KEY_EVO_B, packSlot = 5,
-            effectFormatter = { l -> "+${l * 12}% Raggio" }
+            description = "Espande ulteriormente il raggio di raccolta del laser (+10%/lv).",
+            gx = 4.3f, gy = 0.6f, parentId = "e_val_k1", parentMinLevel = 1, maxLevel = 15,
+            baseCost = 22_000.0, costGrowth = 1.72, packKey = KEY_EVO_C, packSlot = 5,
+            effectFormatter = { l -> "+${l * 10}% Raggio" }
         ),
 
-        // ==================== SOUTH BRANCH: MUTAZIONI BIT-SHARD (6 permanent nodes!) ====================
+        // ==================== SOUTH BRANCH: MUTAZIONI BIT-SHARD (4 permanent nodes in KEY_EVO_C slots 6..9) ====================
         EvolutionNodeSpec(
             id = "e_mut_root", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.MUTATIONS,
             currency = NodeCurrency.BIT_SHARDS, icon = NodeIconKind.FURY,
             title = "Furia Elementale", shortTitle = "Furia AOE",
             description = "PERMANENTE (💎): +25% danno a tutte le esplosioni delle carote speciali!",
-            gx = 0f, gy = 1.2f, parentId = "e_core", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 2.0, costGrowth = 1.75, packKey = KEY_EVO_B, packSlot = 6,
+            gx = 0f, gy = 1.2f, parentId = "e_core", parentMinLevel = 2, maxLevel = 20,
+            baseCost = 2.0, costGrowth = 1.50, packKey = KEY_EVO_C, packSlot = 6,
             effectFormatter = { l -> "+${l * 25}% AOE" }
         ),
         EvolutionNodeSpec(
@@ -380,49 +384,49 @@ object EvolutionCatalog {
             currency = NodeCurrency.BIT_SHARDS, icon = NodeIconKind.CHAIN,
             title = "Catene Esplosive", shortTitle = "Catene +1",
             description = "PIETRA MILIARE (💎): +1 rimbalzo a catena tra carote speciali e +20% danno!",
-            gx = -1.1f, gy = 2.1f, isKeystone = true, parentId = "e_mut_root", parentMinLevel = 1, maxLevel = 3,
-            baseCost = 3.0, costGrowth = 2.4, packKey = KEY_EVO_B, packSlot = 7,
+            gx = -1.1f, gy = 2.1f, isKeystone = true, parentId = "e_mut_root", parentMinLevel = 1, maxLevel = 6,
+            baseCost = 3.0, costGrowth = 2.15, packKey = KEY_EVO_C, packSlot = 7,
             effectFormatter = { l -> "${1 + l} rimbalzi" }
         ),
         EvolutionNodeSpec(
             id = "e_shard_luck", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.MUTATIONS,
             currency = NodeCurrency.BIT_SHARDS, icon = NodeIconKind.SHARD,
             title = "Pioggia Bit-Shard", shortTitle = "Drop 💎",
-            description = "PERMANENTE (💎): +12% probabilità di Bit-Shard extra da carote speciali!",
-            gx = 1.1f, gy = 2.1f, parentId = "e_mut_root", parentMinLevel = 1, maxLevel = 7,
-            baseCost = 3.0, costGrowth = 1.9, packKey = KEY_EVO_B, packSlot = 8,
-            effectFormatter = { l -> "+${l * 12}% 💎" }
+            description = "PERMANENTE (💎): +8% probabilità di Bit-Shard extra da carote speciali!",
+            gx = 1.1f, gy = 2.1f, parentId = "e_mut_root", parentMinLevel = 1, maxLevel = 15,
+            baseCost = 3.0, costGrowth = 1.55, packKey = KEY_EVO_C, packSlot = 8,
+            effectFormatter = { l -> "+${l * 8}% 💎" }
         ),
         EvolutionNodeSpec(
             id = "e_mut_nova", tab = SkillTreeTab.EVOLUTION, branch = EvolutionBranch.MUTATIONS,
             currency = NodeCurrency.BIT_SHARDS, icon = NodeIconKind.FURY,
             title = "Risonanza Cosmica", shortTitle = "AOE ×1.6",
             description = "PIETRA MILIARE (💎): moltiplica ×1.6 la potenza di tutti i poteri speciali!",
-            gx = 0f, gy = 2.9f, isKeystone = true, parentId = "e_mut_root", parentMinLevel = 3, maxLevel = 5,
-            baseCost = 8.0, costGrowth = 2.6, packKey = KEY_EVO_B, packSlot = 9,
-            effectFormatter = { l -> if (l == 0) "×1.6 AOE" else "×${String.format("%.1f", 1.6.pow(l))}" }
+            gx = 0f, gy = 2.9f, isKeystone = true, parentId = "e_mut_root", parentMinLevel = 3, maxLevel = 10,
+            baseCost = 8.0, costGrowth = 2.10, packKey = KEY_EVO_C, packSlot = 9,
+            effectFormatter = { l -> if (l == 0) "×1.6 AOE" else "×${NumberFormatter.formatCompact(1.6.pow(l), 1)}" }
         )
     )
 
-    // ==================== PRESTIGE COSMIC TREE (10 interconnected permanent nodes!) ====================
+    // ==================== PRESTIGE COSMIC TREE (9 interconnected permanent nodes in KEY_EVO_P) ====================
     val prestigeTreeNodes: List<EvolutionNodeSpec> = listOf(
         EvolutionNodeSpec(
             id = "p_root", tab = SkillTreeTab.PRESTIGE, branch = EvolutionBranch.PRESTIGE,
             currency = NodeCurrency.PRESTIGE_PTS, icon = NodeIconKind.PRESTIGE,
             title = "Nucleo Quantico", shortTitle = "Quantico",
-            description = "PERMANENTE (⚡): +30% Danno e +30% Crediti globali per livello!",
+            description = "PERMANENTE (⚡): +35% Danno e +35% Crediti globali per livello!",
             gx = 0f, gy = 0f, isKeystone = true,
-            parentId = null, parentMinLevel = 0, maxLevel = 15,
-            baseCost = 10.0, costGrowth = 1.65, packKey = KEY_EVO_P, packSlot = 0,
-            effectFormatter = { l -> "+${l * 30}% Glob." }
+            parentId = null, parentMinLevel = 0, maxLevel = 30,
+            baseCost = 10.0, costGrowth = 1.48, packKey = KEY_EVO_P, packSlot = 0,
+            effectFormatter = { l -> "+${l * 35}% Glob." }
         ),
         EvolutionNodeSpec(
             id = "p_swarm", tab = SkillTreeTab.PRESTIGE, branch = EvolutionBranch.PRESTIGE,
             currency = NodeCurrency.PRESTIGE_PTS, icon = NodeIconKind.ROVER,
             title = "Motore Sciame", shortTitle = "Sciame ⚡",
             description = "PERMANENTE (⚡): +1 Rover iniziale gratis e +20% velocità flotta!",
-            gx = -1.4f, gy = -0.8f, parentId = "p_root", parentMinLevel = 1, maxLevel = 12,
-            baseCost = 15.0, costGrowth = 1.75, packKey = KEY_EVO_P, packSlot = 1,
+            gx = -1.4f, gy = -0.8f, parentId = "p_root", parentMinLevel = 1, maxLevel = 25,
+            baseCost = 15.0, costGrowth = 1.52, packKey = KEY_EVO_P, packSlot = 1,
             effectFormatter = { l -> "+$l Rover" }
         ),
         EvolutionNodeSpec(
@@ -430,8 +434,8 @@ object EvolutionCatalog {
             currency = NodeCurrency.PRESTIGE_PTS, icon = NodeIconKind.START_CASH,
             title = "Iper-Avvio", shortTitle = "Start $",
             description = "PIETRA MILIARE (⚡): parti con ×2.2 crediti in più dopo ogni Prestigio!",
-            gx = -2.4f, gy = -1.6f, isKeystone = true, parentId = "p_swarm", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 35.0, costGrowth = 2.0, packKey = KEY_EVO_P, packSlot = 2,
+            gx = -2.4f, gy = -1.6f, isKeystone = true, parentId = "p_swarm", parentMinLevel = 2, maxLevel = 20,
+            baseCost = 35.0, costGrowth = 1.75, packKey = KEY_EVO_P, packSlot = 2,
             effectFormatter = { l -> "×${NumberFormatter.formatCompact(2.2.pow(l), 1)} $" }
         ),
         EvolutionNodeSpec(
@@ -439,8 +443,8 @@ object EvolutionCatalog {
             currency = NodeCurrency.PRESTIGE_PTS, icon = NodeIconKind.OVERDRIVE,
             title = "Nucleo Overdrive", shortTitle = "Overdrive",
             description = "PIETRA MILIARE (⚡): +1.5s durata e +0.4× moltiplicatore in Hyper-Overdrive!",
-            gx = 0f, gy = -1.5f, isKeystone = true, parentId = "p_root", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 22.0, costGrowth = 1.85, packKey = KEY_EVO_P, packSlot = 3,
+            gx = 0f, gy = -1.5f, isKeystone = true, parentId = "p_root", parentMinLevel = 2, maxLevel = 20,
+            baseCost = 22.0, costGrowth = 1.62, packKey = KEY_EVO_P, packSlot = 3,
             effectFormatter = { l -> "+${l * 1.5}s / +${String.format("%.1f", l * 0.4)}×" }
         ),
         EvolutionNodeSpec(
@@ -448,8 +452,8 @@ object EvolutionCatalog {
             currency = NodeCurrency.PRESTIGE_PTS, icon = NodeIconKind.ANOMALY,
             title = "Dominio Anomalie", shortTitle = "Anomalie",
             description = "PERMANENTE (⚡): +25% Danno & Crediti da ogni Anomalia Planetaria!",
-            gx = 1.4f, gy = -0.8f, parentId = "p_root", parentMinLevel = 1, maxLevel = 10,
-            baseCost = 18.0, costGrowth = 1.80, packKey = KEY_EVO_P, packSlot = 4,
+            gx = 1.4f, gy = -0.8f, parentId = "p_root", parentMinLevel = 1, maxLevel = 20,
+            baseCost = 18.0, costGrowth = 1.58, packKey = KEY_EVO_P, packSlot = 4,
             effectFormatter = { l -> "+${l * 25}% Anom." }
         ),
         EvolutionNodeSpec(
@@ -457,36 +461,36 @@ object EvolutionCatalog {
             currency = NodeCurrency.PRESTIGE_PTS, icon = NodeIconKind.PRESTIGE,
             title = "Singolarità ⚡", shortTitle = "Bonus ⚡",
             description = "PIETRA MILIARE (⚡): +35% Punti Prestigio ottenuti ad ogni Prestigio!",
-            gx = 2.4f, gy = -1.6f, isKeystone = true, parentId = "p_anomaly", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 45.0, costGrowth = 2.1, packKey = KEY_EVO_P, packSlot = 5,
+            gx = 2.4f, gy = -1.6f, isKeystone = true, parentId = "p_anomaly", parentMinLevel = 2, maxLevel = 20,
+            baseCost = 45.0, costGrowth = 1.72, packKey = KEY_EVO_P, packSlot = 5,
             effectFormatter = { l -> "+${l * 35}% ⚡" }
         ),
         EvolutionNodeSpec(
             id = "p_crit_core", tab = SkillTreeTab.PRESTIGE, branch = EvolutionBranch.PRESTIGE,
             currency = NodeCurrency.PRESTIGE_PTS, icon = NodeIconKind.CRIT,
             title = "Lente Astrale", shortTitle = "Crit ⚡",
-            description = "PERMANENTE (⚡): +3% Critico e +50% Danno Critico permanenti!",
-            gx = -1.2f, gy = 1.1f, parentId = "p_root", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 25.0, costGrowth = 1.85, packKey = KEY_EVO_P, packSlot = 6,
-            effectFormatter = { l -> "+${l * 3}% / +${l * 50}%" }
+            description = "PERMANENTE (⚡): +2.5% Critico e +50% Danno Critico permanenti!",
+            gx = -1.2f, gy = 1.1f, parentId = "p_root", parentMinLevel = 2, maxLevel = 20,
+            baseCost = 25.0, costGrowth = 1.60, packKey = KEY_EVO_P, packSlot = 6,
+            effectFormatter = { l -> "+${String.format("%.1f", l * 2.5f)}% / +${l * 50}%" }
         ),
         EvolutionNodeSpec(
             id = "p_value_core", tab = SkillTreeTab.PRESTIGE, branch = EvolutionBranch.PRESTIGE,
             currency = NodeCurrency.PRESTIGE_PTS, icon = NodeIconKind.VALUE,
             title = "Alchimia Stellare", shortTitle = "Valore ⚡",
-            description = "PERMANENTE (⚡): +40% Crediti permanenti da tutte le fonti!",
-            gx = 1.2f, gy = 1.1f, parentId = "p_root", parentMinLevel = 2, maxLevel = 10,
-            baseCost = 25.0, costGrowth = 1.85, packKey = KEY_EVO_P, packSlot = 7,
-            effectFormatter = { l -> "+${l * 40}% $" }
+            description = "PERMANENTE (⚡): +45% Crediti permanenti da tutte le fonti!",
+            gx = 1.2f, gy = 1.1f, parentId = "p_root", parentMinLevel = 2, maxLevel = 25,
+            baseCost = 25.0, costGrowth = 1.56, packKey = KEY_EVO_P, packSlot = 7,
+            effectFormatter = { l -> "+${l * 45}% $" }
         ),
         EvolutionNodeSpec(
             id = "p_apex", tab = SkillTreeTab.PRESTIGE, branch = EvolutionBranch.PRESTIGE,
             currency = NodeCurrency.PRESTIGE_PTS, icon = NodeIconKind.CORE,
             title = "Ascensione Genesi", shortTitle = "GENESI ×2",
             description = "PIETRA MILIARE SUPREMA (⚡): ×2 Danno, ×2 Crediti e +1 Rimbalzo Catena!",
-            gx = 0f, gy = 2.2f, isKeystone = true, parentId = "p_value_core", parentMinLevel = 2, maxLevel = 5,
-            baseCost = 120.0, costGrowth = 3.0, packKey = KEY_EVO_P, packSlot = 8,
-            effectFormatter = { l -> if (l == 0) "×2 Tutto" else "×${2.0.pow(l).toInt()} Tutto" }
+            gx = 0f, gy = 2.2f, isKeystone = true, parentId = "p_value_core", parentMinLevel = 2, maxLevel = 10,
+            baseCost = 120.0, costGrowth = 2.60, packKey = KEY_EVO_P, packSlot = 8,
+            effectFormatter = { l -> if (l == 0) "×2 Tutto" else "×${NumberFormatter.formatCompact(2.0.pow(l), 0)} Tutto" }
         )
     )
 
@@ -499,15 +503,15 @@ object EvolutionCatalog {
     fun nodeLevel(save: PlayerSave, nodeId: String): Int {
         val node = nodeById[nodeId] ?: return 0
         val packed = save.upgradeLong(node.packKey)
-        return ((packed ushr (node.packSlot * 4)) and 0xFL).toInt()
+        return ((packed ushr (node.packSlot * BITS_PER_SLOT)) and SLOT_MASK).toInt().coerceAtMost(node.maxLevel)
     }
 
     fun withNodeLevel(upgrades: Map<String, Long>, node: EvolutionNodeSpec, newLevel: Int): Map<String, Long> {
         val next = upgrades.toMutableMap()
-        val shift = node.packSlot * 4
-        val mask = 0xFL shl shift
+        val shift = node.packSlot * BITS_PER_SLOT
+        val mask = SLOT_MASK shl shift
         val cur = next[node.packKey] ?: 0L
-        val clamped = newLevel.coerceIn(0, node.maxLevel.coerceAtMost(15)).toLong()
+        val clamped = newLevel.coerceIn(0, node.maxLevel.coerceAtMost(63)).toLong()
         next[node.packKey] = (cur and mask.inv()) or (clamped shl shift)
         return next
     }
@@ -521,7 +525,6 @@ object EvolutionCatalog {
         if (node.parentId == null) return true
         if (nodeLevel(save, node.id) > 0) return true
         val parent = nodeById[node.parentId] ?: return true
-        // Fog of war: show node as soon as its parent is unlocked (or parent's parent is unlocked as '?')
         return nodeLevel(save, parent.id) > 0 || isParentMet(save, parent)
     }
 
@@ -554,12 +557,13 @@ object EvolutionCatalog {
 
     /** Reset only non-permanent (Cash) Evolution Tree nodes on Prestige, preserving Bit-Shard Mutations & Prestige Tree! */
     fun resetCashNodesOnPrestige(upgrades: MutableMap<String, Long>) {
-        // Keep KEY_EVO_P untouched; clear KEY_EVO_A completely; in KEY_EVO_B keep slots 6..9 (Bit-Shard Mutations)
+        // Clear KEY_EVO_A and KEY_EVO_B completely; in KEY_EVO_C keep slots 6..9 (Bit-Shard Mutations, 6 bits each = 24 bits)
         upgrades.remove(KEY_EVO_A)
-        val curB = upgrades[KEY_EVO_B] ?: 0L
-        val keepMutationsMask = 0xFFFFL shl (6 * 4) // slots 6,7,8,9
-        val preservedB = curB and keepMutationsMask
-        if (preservedB != 0L) upgrades[KEY_EVO_B] = preservedB else upgrades.remove(KEY_EVO_B)
+        upgrades.remove(KEY_EVO_B)
+        val curC = upgrades[KEY_EVO_C] ?: 0L
+        val keepMutationsMask = 0xFFFFFFL shl (6 * BITS_PER_SLOT) // slots 6,7,8,9 (24 bits)
+        val preservedC = curC and keepMutationsMask
+        if (preservedC != 0L) upgrades[KEY_EVO_C] = preservedC else upgrades.remove(KEY_EVO_C)
     }
 
     fun computeStats(save: PlayerSave): EvolutionTreeStats {
@@ -604,16 +608,16 @@ object EvolutionCatalog {
         val pVal = lv("p_value_core")
         val pApex = lv("p_apex")
 
-        val dmgAdd = core * 0.12 + dmg1 * 0.10
-        val dmgMult = 1.8.pow(dmgK1) * 2.5.pow(dmgK2) * (1.0 + pRoot * 0.30) * 2.0.pow(pApex)
-        val valMult = (1.0 + val1 * 0.16 + val2 * 0.30) * 1.9.pow(valK1) *
-            (1.0 + pRoot * 0.30) * (1.0 + pVal * 0.40) * 2.0.pow(pApex)
+        val dmgAdd = core * 0.14 + dmg1 * 0.16
+        val dmgMult = 1.75.pow(dmgK1) * 2.30.pow(dmgK2) * (1.0 + pRoot * 0.35) * 2.0.pow(pApex)
+        val valMult = (1.0 + val1 * 0.18 + val2 * 0.32) * 1.85.pow(valK1) *
+            (1.0 + pRoot * 0.35) * (1.0 + pVal * 0.45) * 2.0.pow(pApex)
 
         return EvolutionTreeStats(
             damageAddPct = dmgAdd,
             damageMult = dmgMult,
-            critChanceAdd = crit1 * 0.02f + crit2 * 0.03f + pCrit * 0.03f,
-            critMultAdd = crit1 * 0.15 + crit2 * 0.35 + pCrit * 0.50,
+            critChanceAdd = (crit1 * 0.02f + crit2 * 0.025f + pCrit * 0.025f).coerceAtMost(0.85f),
+            critMultAdd = crit1 * 0.18 + crit2 * 0.35 + pCrit * 0.50,
             radiusLevels = rad1 + rad2 * 2,
             pulseLevel = pulse,
             overclockLevel = overclock,
@@ -623,12 +627,12 @@ object EvolutionCatalog {
             extraDrones = drone,
             extraBases = base1,
             fleetSpeedMult = (1.0 + speed1 * 0.12) * (1.0 + pSwarm * 0.20),
-            fleetDamageMult = (1.0 + fleetDmg * 0.25) * (1.0 + base1 * 0.18),
+            fleetDamageMult = (1.0 + fleetDmg * 0.28) * (1.0 + base1 * 0.18),
             valueMult = valMult,
-            sectorBonusAdd = sector1 * 0.28,
+            sectorBonusAdd = sector1 * 0.30,
             maxChainDepth = 1 + mutChain + (if (pApex > 0) 1 else 0),
             aoeFuryMult = (1.0 + mutFury * 0.25) * 1.6.pow(mutNova),
-            extraShardChance = (mutShard * 0.12f).coerceAtMost(0.85f),
+            extraShardChance = (mutShard * 0.08f).coerceAtMost(0.85f),
             overdriveDurationAddSec = pOverdrive * 1.5f,
             overdriveMultAdd = pOverdrive * 0.40,
             anomalyMasteryMult = 1.0 + pAnomaly * 0.25,
