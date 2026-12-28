@@ -122,6 +122,7 @@ fun BitHarvestRoot() {
             onRequestSignIn = { showGoogleAuthScreen = true }
         )
     }
+    com.example.update.AutoUpdateWatcher()
 }
 
 @Composable

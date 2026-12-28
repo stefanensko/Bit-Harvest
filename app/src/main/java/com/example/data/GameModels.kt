@@ -340,8 +340,37 @@ object GameCatalog {
     const val PT_MARKET_SURGE = "pt_market_surge"
     const val PT_HYPER_START = "pt_hyper_start"
 
-    // 8 Permanent Carrot Codex Discovery Keys (including new LIGHTNING slot 7!)
+    // Permanent Carrot Codex Discovery Keys:
+    // Ordinals 0..7 use codex_0..codex_7; ordinals 8..11 are bit-packed (16-bit each) into KEY_CODEX_EXT
+    // so Firestore's upgrades.size() <= 30 limit is never exceeded.
+    const val KEY_CODEX_EXT = "codex_ext"
+
     fun codexKeyForOrdinal(ordinal: Int): String = "codex_$ordinal"
+
+    fun codexCount(save: PlayerSave, ordinal: Int): Long {
+        if (ordinal < 8) return save.upgradeLong(codexKeyForOrdinal(ordinal))
+        val slot = ordinal - 8
+        if (slot !in 0..3) return 0L
+        val packed = save.upgradeLong(KEY_CODEX_EXT)
+        return (packed ushr (slot * 16)) and 0xFFFFL
+    }
+
+    fun addCodexCount(upgrades: MutableMap<String, Long>, ordinal: Int, delta: Long) {
+        if (delta <= 0L) return
+        if (ordinal < 8) {
+            val key = codexKeyForOrdinal(ordinal)
+            upgrades[key] = (upgrades[key] ?: 0L) + delta
+            return
+        }
+        val slot = ordinal - 8
+        if (slot !in 0..3) return
+        val shift = slot * 16
+        val mask = 0xFFFFL shl shift
+        val packed = upgrades[KEY_CODEX_EXT] ?: 0L
+        val cur = (packed ushr shift) and 0xFFFFL
+        val next = (cur + delta).coerceAtMost(0xFFFFL)
+        upgrades[KEY_CODEX_EXT] = (packed and mask.inv()) or (next shl shift)
+    }
 
     val permanentKeys: Set<String> = setOf(
         KEY_MAX_PLANET_INDEX,
@@ -353,7 +382,8 @@ object GameCatalog {
         PT_SWARM_DRIVE,
         PT_MARKET_SURGE,
         PT_HYPER_START,
-        "codex_0", "codex_1", "codex_2", "codex_3", "codex_4", "codex_5", "codex_6", "codex_7"
+        "codex_0", "codex_1", "codex_2", "codex_3", "codex_4", "codex_5", "codex_6", "codex_7",
+        KEY_CODEX_EXT
     )
 
     val coreUpgrades: List<PlanetUpgradeSpec> = listOf(

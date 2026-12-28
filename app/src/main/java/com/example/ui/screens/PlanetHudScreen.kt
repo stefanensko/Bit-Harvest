@@ -1212,6 +1212,10 @@ private fun TargetCarrotPlaque(target: TargetInspectInfo) {
         CarrotTier.LIGHTNING -> Color(0xFFFFEE42) to HarvestAmberLip
         CarrotTier.TWIN -> Color(0xFFFF7A2F) to HarvestAmberLip
         CarrotTier.CLASSIC -> BioEmerald to BioEmeraldLip
+        CarrotTier.MAGMA -> Color(0xFFFF5722) to OverclockCrimsonLip
+        CarrotTier.BIO_SPORE -> Color(0xFF9BFF36) to BioEmeraldLip
+        CarrotTier.PRISM -> Color(0xFFFF7AE6) to MythicViolet
+        CarrotTier.SUPERNOVA -> Color(0xFFFFF0A6) to GoldJackpotLip
     }
     val frac = (target.hp / target.maxHp.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
     val spriteBmp = remember(target.tier) { CarrotSpriteAtlas.hudIconForTier(target.tier) }

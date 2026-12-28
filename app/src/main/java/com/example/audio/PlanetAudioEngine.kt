@@ -77,6 +77,10 @@ private class ActiveSfxVoice {
     var harmonics: Double = 0.2
     var ageSec: Double = 0.0
     var phase: Double = 0.0
+    var h3: Double = 0.0
+    var attackSec: Double = 0.004
+    var panL: Double = 0.7071
+    var panR: Double = 0.7071
 }
 
 /**
@@ -115,7 +119,10 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
         freqEnd: Double,
         durationSec: Double,
         volume: Double,
-        harmonics: Double
+        harmonics: Double,
+        pan: Double = 0.0,
+        attackSec: Double = 0.004,
+        h3: Double = 0.0
     ) {
         synchronized(sfxLock) {
             for (i in 0 until MAX_SFX_VOICES) {
@@ -127,6 +134,11 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
                     slot.invDurationSec = 1.0 / durationSec
                     slot.volume = volume
                     slot.harmonics = harmonics
+                    slot.h3 = h3
+                    slot.attackSec = attackSec.coerceAtLeast(0.001)
+                    val ang = (pan.coerceIn(-1.0, 1.0) + 1.0) * 0.25 * PI
+                    slot.panL = kotlin.math.cos(ang)
+                    slot.panR = sin(ang)
                     slot.ageSec = 0.0
                     slot.phase = 0.0
                     slot.active = true
@@ -144,33 +156,47 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
             lastLaserSfxMs = now
         }
 
+        // Soft marimba/bell-like voices on a pentatonic scale: always consonant, never harsh.
+        val pent = PENTA_HZ
+        val pick = pent[(now / 7L % pent.size).toInt()]
+        val pan = ((now % 9L) - 4L) / 7.0
         when (sfx) {
             GameSfx.LASER_TICK -> {
-                spawnVoice(620.0, 420.0, 0.065, 0.11, 0.35)
+                spawnVoice(pick * 0.5, pick * 0.5 * 0.98, 0.16, 0.050, 0.18, pan = pan, attackSec = 0.006, h3 = 0.05)
             }
             GameSfx.CARROT_POP -> {
-                spawnVoice(460.0, 880.0, 0.085, 0.14, 0.25)
+                // Earthy "thump" of the root leaving the soil + a bright soft pluck
+                spawnVoice(150.0, 62.0, 0.20, 0.17, 0.10, pan = 0.0, attackSec = 0.002)
+                spawnVoice(pick, pick * 1.002, 0.42, 0.085, 0.30, pan = pan, attackSec = 0.003, h3 = 0.10)
+                spawnVoice(pick * 2.0, pick * 2.0, 0.30, 0.035, 0.15, pan = -pan, attackSec = 0.003)
             }
             GameSfx.CRIT_HIT -> {
-                spawnVoice(920.0, 1480.0, 0.14, 0.20, 0.45)
-                spawnVoice(1380.0, 1840.0, 0.12, 0.12, 0.20)
+                spawnVoice(pick * 2.0, pick * 2.0, 0.55, 0.085, 0.35, pan = -0.4, attackSec = 0.003, h3 = 0.14)
+                spawnVoice(pick * 3.0, pick * 3.0, 0.45, 0.050, 0.20, pan = 0.4, attackSec = 0.003)
+                spawnVoice(pick, pick, 0.50, 0.060, 0.25, pan = 0.0, attackSec = 0.003)
             }
             GameSfx.UPGRADE_BUY -> {
-                spawnVoice(523.25, 783.99, 0.16, 0.18, 0.30)
-                spawnVoice(659.25, 1046.5, 0.20, 0.14, 0.20)
+                // Rising soft arpeggio C-E-G-C
+                spawnVoice(523.25, 523.25, 0.50, 0.075, 0.25, pan = -0.35, attackSec = 0.004, h3 = 0.08)
+                spawnVoice(659.25, 659.25, 0.55, 0.070, 0.25, pan = 0.0, attackSec = 0.060, h3 = 0.08)
+                spawnVoice(783.99, 783.99, 0.60, 0.070, 0.25, pan = 0.35, attackSec = 0.110, h3 = 0.08)
+                spawnVoice(1046.5, 1046.5, 0.75, 0.060, 0.30, pan = 0.0, attackSec = 0.160, h3 = 0.10)
             }
             GameSfx.SHIELD_BREAK -> {
-                spawnVoice(340.0, 110.0, 0.32, 0.28, 0.70)
-                spawnVoice(1180.0, 560.0, 0.24, 0.18, 0.40)
+                spawnVoice(220.0, 70.0, 0.50, 0.17, 0.30, pan = 0.0, attackSec = 0.003)
+                spawnVoice(880.0, 660.0, 0.60, 0.07, 0.40, pan = -0.5, attackSec = 0.004, h3 = 0.2)
+                spawnVoice(1320.0, 990.0, 0.55, 0.05, 0.30, pan = 0.5, attackSec = 0.004)
             }
             GameSfx.BOSS_VICTORY -> {
-                spawnVoice(523.25, 1046.5, 0.48, 0.24, 0.35)
-                spawnVoice(659.25, 1318.5, 0.52, 0.18, 0.30)
-                spawnVoice(783.99, 1567.98, 0.56, 0.16, 0.25)
+                spawnVoice(261.63, 261.63, 1.4, 0.08, 0.30, pan = -0.4, attackSec = 0.05, h3 = 0.1)
+                spawnVoice(329.63, 329.63, 1.4, 0.08, 0.30, pan = 0.0, attackSec = 0.14, h3 = 0.1)
+                spawnVoice(392.0, 392.0, 1.4, 0.08, 0.30, pan = 0.4, attackSec = 0.24, h3 = 0.1)
+                spawnVoice(523.25, 523.25, 1.6, 0.07, 0.35, pan = 0.0, attackSec = 0.34, h3 = 0.12)
             }
             GameSfx.PRESTIGE -> {
-                spawnVoice(220.0, 880.0, 0.55, 0.24, 0.45)
-                spawnVoice(440.0, 1320.0, 0.62, 0.18, 0.30)
+                spawnVoice(130.81, 523.25, 1.5, 0.10, 0.30, pan = 0.0, attackSec = 0.25)
+                spawnVoice(261.63, 1046.5, 1.6, 0.07, 0.30, pan = -0.4, attackSec = 0.35, h3 = 0.1)
+                spawnVoice(392.0, 1568.0, 1.7, 0.05, 0.30, pan = 0.4, attackSec = 0.45, h3 = 0.1)
             }
         }
     }
@@ -205,7 +231,7 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
     }
 
     private fun runSynthLoop() {
-        val sampleRate = 24_000
+        val sampleRate = 44_100
         val minBufBytes = AudioTrack.getMinBufferSize(
             sampleRate,
             AudioFormat.CHANNEL_OUT_STEREO,
@@ -243,12 +269,18 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
             return
         }
 
-        val framesPerChunk = 600 // 25ms stereo chunks
+        val framesPerChunk = 1102 // 25ms stereo chunks
         val pcm = ShortArray(framesPerChunk * 2)
         val dt = 1.0 / sampleRate
         val phaseScale = SIN_LUT_SIZE.toDouble() / sampleRate // phase in LUT units [0, SIN_LUT_SIZE)
         val lfoInc = 0.18 * phaseScale
 
+        val reverb = SoftReverb(sampleRate)
+        var lpL = 0.0
+        var lpR = 0.0
+        var padDetPhase1 = 0.0
+        var padDetPhase2 = 0.0
+        var padDetPhase3 = 0.0
         var beatClock = 0.0
         var bassPhase = 0.0
         var arpPhase = 0.0
@@ -320,7 +352,7 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
 
             val padWarmth = theme.padWarmth * 0.25
             val bassDrive = theme.bassDrive * 0.45
-            val arpBright = theme.arpBright * 0.32
+            val arpBright = theme.arpBright * 0.30
             val lut = SIN_LUT
 
             for (i in 0 until framesPerChunk) {
@@ -382,8 +414,17 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
                     val pad1 = lut[p1i and SIN_LUT_MASK] + padWarmth * lut[(p1i shl 1) and SIN_LUT_MASK]
                     val pad2 = lut[(padPhase2.toInt() + 130) and SIN_LUT_MASK]
                     val pad3 = lut[(padPhase3.toInt() + 358) and SIN_LUT_MASK]
-                    val padL = (pad1 * 0.55 + pad2 * 0.40 + pad3 * 0.25) * lfo
-                    val padR = (pad1 * 0.55 + pad2 * 0.25 + pad3 * 0.40) * lfo
+                    padDetPhase1 += padInc1 * 1.0035
+                    if (padDetPhase1 >= SIN_LUT_SIZE) padDetPhase1 -= SIN_LUT_SIZE
+                    padDetPhase2 += padInc2 * 0.9962
+                    if (padDetPhase2 >= SIN_LUT_SIZE) padDetPhase2 -= SIN_LUT_SIZE
+                    padDetPhase3 += padInc3 * 1.0041
+                    if (padDetPhase3 >= SIN_LUT_SIZE) padDetPhase3 -= SIN_LUT_SIZE
+                    val d1 = lut[padDetPhase1.toInt() and SIN_LUT_MASK]
+                    val d2 = lut[padDetPhase2.toInt() and SIN_LUT_MASK]
+                    val d3 = lut[padDetPhase3.toInt() and SIN_LUT_MASK]
+                    val padL = (pad1 * 0.50 + pad2 * 0.36 + pad3 * 0.22 + d1 * 0.30 + d2 * 0.12 + d3 * 0.26) * lfo
+                    val padR = (pad1 * 0.50 + pad2 * 0.22 + pad3 * 0.36 + d1 * 0.16 + d2 * 0.30 + d3 * 0.12) * lfo
 
                     var bassSig = 0.0
                     if (bassEnv > 0.002) {
@@ -400,7 +441,7 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
                         arpPhase += arpInc
                         if (arpPhase >= SIN_LUT_SIZE) arpPhase -= SIN_LUT_SIZE
                         val ai = arpPhase.toInt()
-                        arpSig = (lut[ai and SIN_LUT_MASK] + arpBright * lut[(ai * 3) and SIN_LUT_MASK]) * arpEnv * 0.21
+                        arpSig = (lut[ai and SIN_LUT_MASK] + 0.22 * arpBright * lut[(ai shl 1) and SIN_LUT_MASK]) * arpEnv * minOf(1.0, (1.0 - arpEnv) * 40.0 + 0.05) * 0.20
                         arpEnv *= arpDecay
                     }
 
@@ -421,17 +462,29 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
                         stillAny = true
                         val t = v.ageSec * v.invDurationSec
                         val oneMinusT = 1.0 - t
-                        val env = oneMinusT * oneMinusT
+                        val atk = if (v.ageSec < v.attackSec) v.ageSec / v.attackSec else 1.0
+                        val env = oneMinusT * oneMinusT * oneMinusT * atk * atk
                         val freq = v.freqStart + v.freqDelta * t
                         v.phase += freq * phaseScale
                         if (v.phase >= SIN_LUT_SIZE) v.phase -= SIN_LUT_SIZE
                         val pi = v.phase.toInt()
-                        val sig = (lut[pi and SIN_LUT_MASK] + v.harmonics * lut[(pi shl 1) and SIN_LUT_MASK]) * env * v.volume
-                        mixL += sig
-                        mixR += sig
+                        val sig = (lut[pi and SIN_LUT_MASK] +
+                            v.harmonics * lut[(pi shl 1) and SIN_LUT_MASK] +
+                            v.h3 * lut[(pi * 3) and SIN_LUT_MASK]) * env * v.volume
+                        mixL += sig * v.panL
+                        mixR += sig * v.panR
                     }
                     anySfxActive = stillAny
                 }
+
+                // Spacious stereo reverb tail + gentle low-pass so everything stays warm & enveloping
+                reverb.process(mixL * 0.34, mixR * 0.34)
+                mixL += reverb.outL
+                mixR += reverb.outR
+                lpL += (mixL - lpL) * 0.42
+                lpR += (mixR - lpR) * 0.42
+                mixL = lpL
+                mixR = lpR
 
                 // Fast rational soft-clip limiter: x / (1 + |x|) — warm saturation with zero transcendental calls
                 val outL = ((mixL / (1.0 + abs(mixL))) * 32000.0).toInt().coerceIn(-32767, 32767).toShort()
@@ -479,6 +532,10 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
         private val MIDI_HZ_TABLE = DoubleArray(128) { midi ->
             440.0 * 2.0.pow((midi - 69) / 12.0)
         }
+
+        private val PENTA_HZ = doubleArrayOf(
+            523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 783.99, 659.25
+        )
 
         private val SCALE_LYDIAN = intArrayOf(0, 2, 4, 6, 7, 9, 11)
         private val SCALE_DORIAN = intArrayOf(0, 2, 3, 5, 7, 9, 10)
@@ -594,5 +651,65 @@ class PlanetAudioEngine(initialSettings: AudioSettings = AudioSettings()) {
                 padWarmth = 0.68f, arpBright = 0.78f, bassDrive = 0.82f
             )
         )
+    }
+}
+
+
+/** Lightweight Schroeder/Freeverb-style stereo reverb: 4 damped combs + 2 allpass per channel. No allocations while running. */
+private class SoftReverb(sampleRate: Int) {
+    var outL = 0.0
+    var outR = 0.0
+    private val scale = sampleRate / 44100.0
+    private val combTunings = intArrayOf(1557, 1617, 1491, 1422)
+    private val combL = Array(4) { DoubleArray((combTunings[it] * scale).toInt().coerceAtLeast(8)) }
+    private val combR = Array(4) { DoubleArray(((combTunings[it] + 23) * scale).toInt().coerceAtLeast(8)) }
+    private val combIdxL = IntArray(4)
+    private val combIdxR = IntArray(4)
+    private val combStoreL = DoubleArray(4)
+    private val combStoreR = DoubleArray(4)
+    private val apL1 = DoubleArray((225 * scale).toInt())
+    private val apL2 = DoubleArray((556 * scale).toInt())
+    private val apR1 = DoubleArray(((225 + 23) * scale).toInt())
+    private val apR2 = DoubleArray(((556 + 23) * scale).toInt())
+    private var ai = intArrayOf(0, 0, 0, 0)
+    private val feedback = 0.80
+    private val damp = 0.35
+
+    fun process(inL: Double, inR: Double) {
+        val mono = (inL + inR) * 0.5
+        var accL = 0.0
+        var accR = 0.0
+        for (k in 0 until 4) {
+            val bl = combL[k]
+            val il = combIdxL[k]
+            val ol = bl[il]
+            combStoreL[k] = ol * (1.0 - damp) + combStoreL[k] * damp
+            bl[il] = mono + combStoreL[k] * feedback
+            combIdxL[k] = if (il + 1 >= bl.size) 0 else il + 1
+            accL += ol
+
+            val br = combR[k]
+            val ir = combIdxR[k]
+            val or2 = br[ir]
+            combStoreR[k] = or2 * (1.0 - damp) + combStoreR[k] * damp
+            br[ir] = mono + combStoreR[k] * feedback
+            combIdxR[k] = if (ir + 1 >= br.size) 0 else ir + 1
+            accR += or2
+        }
+        accL = allpass(apL1, 0, accL)
+        accL = allpass(apL2, 1, accL)
+        accR = allpass(apR1, 2, accR)
+        accR = allpass(apR2, 3, accR)
+        outL = accL * 0.30
+        outR = accR * 0.30
+    }
+
+    private fun allpass(buf: DoubleArray, slot: Int, x: Double): Double {
+        val i = ai[slot]
+        val b = buf[i]
+        val y = -x + b
+        buf[i] = x + b * 0.5
+        ai[slot] = if (i + 1 >= buf.size) 0 else i + 1
+        return y
     }
 }

@@ -32,17 +32,17 @@ import kotlin.math.sin
  */
 object CarrotSpriteAtlas {
     const val ATLAS_COLS = 4
-    const val ATLAS_ROWS = 2
+    const val ATLAS_ROWS = 4
     const val CELL_SIZE = 256
     const val ATLAS_WIDTH = ATLAS_COLS * CELL_SIZE   // 1024
-    const val ATLAS_HEIGHT = ATLAS_ROWS * CELL_SIZE  // 512
+    const val ATLAS_HEIGHT = ATLAS_ROWS * CELL_SIZE  // 1024 (power-of-two for GLES2 mipmaps)
 
     private val hudIconsLock = Any()
     private var cachedHudIcons: Map<CarrotTier, ImageBitmap>? = null
 
-    /** Returns UV bounds (u0, v0, u1, v1) inside the 4x2 atlas with safe 2px padding against bleeding. */
+    /** Returns UV bounds (u0, v0, u1, v1) inside the 4x4 atlas with safe 2.5px padding against bleeding. */
     fun uvBoundsForTier(tier: CarrotTier): FloatArray {
-        val idx = tier.ordinal.coerceIn(0, 7)
+        val idx = tier.ordinal.coerceIn(0, ATLAS_COLS * ATLAS_ROWS - 1)
         val col = idx % ATLAS_COLS
         val row = idx / ATLAS_COLS
         val padU = 2.5f / ATLAS_WIDTH.toFloat()
@@ -64,9 +64,13 @@ object CarrotSpriteAtlas {
         CarrotTier.SOLAR_RING -> 0.92f
         CarrotTier.ROYAL_GOLD -> 1.00f
         CarrotTier.LIGHTNING -> 0.98f
+        CarrotTier.MAGMA -> 0.94f
+        CarrotTier.BIO_SPORE -> 0.90f
+        CarrotTier.PRISM -> 0.98f
+        CarrotTier.SUPERNOVA -> 1.00f
     }
 
-    /** Creates a fresh 1024x512 RGBA8888 Bitmap for OpenGL texture upload (caller recycles after upload). */
+    /** Creates a fresh 1024x1024 RGBA8888 Bitmap for OpenGL texture upload (caller recycles after upload). */
     fun createAtlasBitmap(): Bitmap {
         val bmp = Bitmap.createBitmap(ATLAS_WIDTH, ATLAS_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -114,6 +118,10 @@ object CarrotSpriteAtlas {
             CarrotTier.SOLAR_RING -> drawSolarRingCarrot(canvas, s)
             CarrotTier.ROYAL_GOLD -> drawRoyalGoldCarrot(canvas, s)
             CarrotTier.LIGHTNING -> drawLightningCarrot(canvas, s)
+            CarrotTier.MAGMA -> drawMagmaCarrot(canvas, s)
+            CarrotTier.BIO_SPORE -> drawBioSporeCarrot(canvas, s)
+            CarrotTier.PRISM -> drawPrismCarrot(canvas, s)
+            CarrotTier.SUPERNOVA -> drawSupernovaCarrot(canvas, s)
         }
     }
 
@@ -615,6 +623,264 @@ object CarrotSpriteAtlas {
         drawSparkleStar(canvas, s * 0.20f, s * 0.28f, 14f, Color.rgb(255, 252, 160))
         drawSparkleStar(canvas, s * 0.82f, s * 0.30f, 13f, Color.rgb(120, 248, 255))
         drawSparkleStar(canvas, s * 0.80f, s * 0.78f, 12f, Color.rgb(255, 245, 132))
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. MAGMA — Volcanic Obsidian-Crust Carrot with Glowing Molten Lava Fissures!
+    // -------------------------------------------------------------------------
+    private fun drawMagmaCarrot(canvas: Canvas, s: Float) {
+        drawRadialHalo(canvas, s * 0.50f, s * 0.58f, s * 0.46f, Color.argb(112, 255, 76, 18))
+
+        canvas.save()
+        canvas.rotate(8f, s * 0.50f, s * 0.62f)
+        drawLeafCrown(
+            canvas, s * 0.50f, s * 0.36f, s * 0.26f,
+            lightCol = Color.rgb(255, 224, 92),
+            midCol = Color.rgb(255, 96, 22),
+            darkCol = Color.rgb(142, 24, 8),
+            outlineCol = Color.rgb(72, 12, 6)
+        )
+        val bodyPath = drawPlumpBody(
+            canvas, s,
+            topLight = Color.rgb(92, 38, 30),
+            midTone = Color.rgb(42, 18, 16),
+            deepTone = Color.rgb(18, 8, 10),
+            outlineCol = Color.rgb(255, 114, 28),
+            grooveCol = Color.argb(230, 255, 168, 38),
+            specAlpha = 90
+        )
+
+        // Glowing molten lava cracks running through the dark basalt shell
+        val lavaGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 7.5f
+            strokeCap = Paint.Cap.ROUND
+            color = Color.argb(220, 255, 92, 18)
+        }
+        val lavaCore = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3.2f
+            strokeCap = Paint.Cap.ROUND
+            color = Color.rgb(255, 244, 148)
+        }
+        val crack = Path().apply {
+            moveTo(s * 0.46f, s * 0.37f)
+            lineTo(s * 0.54f, s * 0.50f)
+            lineTo(s * 0.43f, s * 0.64f)
+            lineTo(s * 0.52f, s * 0.78f)
+            moveTo(s * 0.54f, s * 0.50f)
+            lineTo(s * 0.65f, s * 0.55f)
+            moveTo(s * 0.43f, s * 0.64f)
+            lineTo(s * 0.35f, s * 0.59f)
+        }
+        canvas.save()
+        canvas.clipPath(bodyPath)
+        canvas.drawPath(crack, lavaGlow)
+        canvas.drawPath(crack, lavaCore)
+        canvas.restore()
+        canvas.restore()
+
+        // Rising incandescent embers
+        val ember = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        ember.color = Color.rgb(255, 198, 56)
+        canvas.drawCircle(s * 0.24f, s * 0.34f, 6.5f, ember)
+        ember.color = Color.rgb(255, 108, 28)
+        canvas.drawCircle(s * 0.79f, s * 0.44f, 7.5f, ember)
+        drawSparkleStar(canvas, s * 0.22f, s * 0.66f, 11f, Color.rgb(255, 224, 96))
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. BIO_SPORE — Bioluminescent Toxic-Lime Carrot with Glowing Spore Bubbles!
+    // -------------------------------------------------------------------------
+    private fun drawBioSporeCarrot(canvas: Canvas, s: Float) {
+        drawRadialHalo(canvas, s * 0.50f, s * 0.56f, s * 0.46f, Color.argb(108, 128, 255, 42))
+
+        canvas.save()
+        canvas.rotate(-8f, s * 0.50f, s * 0.62f)
+        drawLeafCrown(
+            canvas, s * 0.50f, s * 0.36f, s * 0.27f,
+            lightCol = Color.rgb(218, 255, 118),
+            midCol = Color.rgb(112, 232, 34),
+            darkCol = Color.rgb(28, 96, 18),
+            outlineCol = Color.rgb(16, 48, 12)
+        )
+        val bodyPath = drawPlumpBody(
+            canvas, s,
+            topLight = Color.rgb(186, 255, 78),
+            midTone = Color.rgb(72, 214, 48),
+            deepTone = Color.rgb(22, 92, 34),
+            outlineCol = Color.rgb(18, 58, 20),
+            grooveCol = Color.argb(180, 210, 255, 120),
+            specAlpha = 165
+        )
+
+        // Bioluminescent spore spots inside body
+        val spot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(215, 236, 255, 152)
+        }
+        canvas.save()
+        canvas.clipPath(bodyPath)
+        canvas.drawCircle(s * 0.44f, s * 0.48f, 9f, spot)
+        canvas.drawCircle(s * 0.58f, s * 0.58f, 11f, spot)
+        canvas.drawCircle(s * 0.47f, s * 0.72f, 7.5f, spot)
+        canvas.restore()
+        canvas.restore()
+
+        // Floating glowing spore bubbles around the carrot
+        val bubbleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(210, 168, 255, 64)
+        }
+        val bubbleRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            color = Color.rgb(238, 255, 178)
+        }
+        val coords = arrayOf(
+            floatArrayOf(0.21f, 0.44f, 11f),
+            floatArrayOf(0.80f, 0.38f, 12f),
+            floatArrayOf(0.77f, 0.72f, 9f),
+            floatArrayOf(0.25f, 0.70f, 8f)
+        )
+        for (c in coords) {
+            canvas.drawCircle(s * c[0], s * c[1], c[2], bubbleFill)
+            canvas.drawCircle(s * c[0], s * c[1], c[2], bubbleRim)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. PRISM — Iridescent Rainbow Crystal Carrot with Refracted Light Rays!
+    // -------------------------------------------------------------------------
+    private fun drawPrismCarrot(canvas: Canvas, s: Float) {
+        drawRadialHalo(canvas, s * 0.50f, s * 0.56f, s * 0.48f, Color.argb(112, 132, 238, 255))
+
+        canvas.save()
+        canvas.rotate(10f, s * 0.50f, s * 0.62f)
+        drawLeafCrown(
+            canvas, s * 0.50f, s * 0.36f, s * 0.27f,
+            lightCol = Color.rgb(255, 255, 255),
+            midCol = Color.rgb(120, 232, 255),
+            darkCol = Color.rgb(164, 92, 255),
+            outlineCol = Color.rgb(255, 148, 236)
+        )
+        val bodyPath = drawPlumpBody(
+            canvas, s,
+            topLight = Color.rgb(255, 134, 214),
+            midTone = Color.rgb(92, 236, 255),
+            deepTone = Color.rgb(142, 108, 255),
+            outlineCol = Color.rgb(255, 255, 255),
+            grooveCol = Color.argb(0, 0, 0, 0),
+            specAlpha = 210
+        )
+
+        // Diagonal rainbow prism facet band
+        val prismBand = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = LinearGradient(
+                s * 0.30f, s * 0.38f, s * 0.70f, s * 0.84f,
+                intArrayOf(
+                    Color.argb(185, 255, 86, 168),
+                    Color.argb(185, 255, 230, 88),
+                    Color.argb(185, 76, 248, 214),
+                    Color.argb(185, 152, 108, 255)
+                ),
+                floatArrayOf(0f, 0.34f, 0.68f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        val facet = Path().apply {
+            moveTo(s * 0.50f, s * 0.34f)
+            lineTo(s * 0.66f, s * 0.54f)
+            lineTo(s * 0.50f, s * 0.86f)
+            lineTo(s * 0.36f, s * 0.54f)
+            close()
+        }
+        canvas.save()
+        canvas.clipPath(bodyPath)
+        canvas.drawPath(facet, prismBand)
+        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+            color = Color.argb(230, 255, 255, 255)
+        }
+        canvas.drawPath(facet, edge)
+        canvas.restore()
+        canvas.restore()
+
+        drawSparkleStar(canvas, s * 0.20f, s * 0.36f, 14f, Color.rgb(255, 138, 224))
+        drawSparkleStar(canvas, s * 0.81f, s * 0.34f, 14f, Color.rgb(112, 248, 255))
+        drawSparkleStar(canvas, s * 0.79f, s * 0.74f, 12f, Color.rgb(255, 242, 120))
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. SUPERNOVA — Blazing Cosmic Star-Core Carrot with Crossed Stellar Rings!
+    // -------------------------------------------------------------------------
+    private fun drawSupernovaCarrot(canvas: Canvas, s: Float) {
+        drawRadialHalo(canvas, s * 0.50f, s * 0.56f, s * 0.49f, Color.argb(112, 255, 214, 108))
+
+        // Back halves of crossed twin stellar rings
+        drawOrbitalRingHalf(
+            canvas, s * 0.50f, s * 0.58f, s * 0.38f, s * 0.12f, -28f,
+            startDeg = 180f, sweepDeg = 180f,
+            outerCol = Color.rgb(255, 92, 168),
+            coreCol = Color.rgb(255, 246, 200)
+        )
+        drawOrbitalRingHalf(
+            canvas, s * 0.50f, s * 0.58f, s * 0.38f, s * 0.12f, 28f,
+            startDeg = 180f, sweepDeg = 180f,
+            outerCol = Color.rgb(72, 228, 255),
+            coreCol = Color.rgb(255, 255, 255)
+        )
+
+        canvas.save()
+        canvas.rotate(6f, s * 0.50f, s * 0.62f)
+        drawGoldenCrown(canvas, s * 0.50f, s * 0.36f, s * 0.34f, s * 0.21f)
+        val bodyPath = drawPlumpBody(
+            canvas, s,
+            topLight = Color.rgb(255, 255, 232),
+            midTone = Color.rgb(255, 198, 72),
+            deepTone = Color.rgb(255, 72, 134),
+            outlineCol = Color.rgb(255, 255, 255),
+            grooveCol = Color.argb(180, 255, 248, 204),
+            specAlpha = 235
+        )
+
+        // Blazing white star core
+        val core = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                s * 0.50f, s * 0.57f, s * 0.18f,
+                intArrayOf(
+                    Color.argb(255, 255, 255, 255),
+                    Color.argb(220, 255, 236, 132),
+                    Color.argb(0, 255, 120, 180)
+                ),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.save()
+        canvas.clipPath(bodyPath)
+        canvas.drawCircle(s * 0.50f, s * 0.57f, s * 0.18f, core)
+        canvas.restore()
+        canvas.restore()
+
+        // Front halves of crossed twin stellar rings
+        drawOrbitalRingHalf(
+            canvas, s * 0.50f, s * 0.58f, s * 0.38f, s * 0.12f, -28f,
+            startDeg = 0f, sweepDeg = 180f,
+            outerCol = Color.rgb(255, 92, 168),
+            coreCol = Color.rgb(255, 246, 200)
+        )
+        drawOrbitalRingHalf(
+            canvas, s * 0.50f, s * 0.58f, s * 0.38f, s * 0.12f, 28f,
+            startDeg = 0f, sweepDeg = 180f,
+            outerCol = Color.rgb(72, 228, 255),
+            coreCol = Color.rgb(255, 255, 255)
+        )
+        drawSparkleStar(canvas, s * 0.18f, s * 0.28f, 15f, Color.rgb(255, 255, 210))
+        drawSparkleStar(canvas, s * 0.82f, s * 0.28f, 15f, Color.rgb(128, 246, 255))
+        drawSparkleStar(canvas, s * 0.82f, s * 0.78f, 13f, Color.rgb(255, 150, 218))
     }
 
     // -------------------------------------------------------------------------

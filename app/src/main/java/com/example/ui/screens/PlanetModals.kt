@@ -526,6 +526,10 @@ fun TrophiesModalDialog(
                                 CarrotTier.LIGHTNING -> Color(0xFFFFEE42)
                                 CarrotTier.TWIN -> Color(0xFFFF7A2F)
                                 CarrotTier.CLASSIC -> BioEmerald
+                                CarrotTier.MAGMA -> Color(0xFFFF5722)
+                                CarrotTier.BIO_SPORE -> Color(0xFF9BFF36)
+                                CarrotTier.PRISM -> Color(0xFFFF7AE6)
+                                CarrotTier.SUPERNOVA -> Color(0xFFFFF0A6)
                             }
                             val valText = if (tier.valueMultiplier >= 2.0 && tier.valueMultiplier % 1.0 == 0.0) {
                                 "×${tier.valueMultiplier.toInt()}"

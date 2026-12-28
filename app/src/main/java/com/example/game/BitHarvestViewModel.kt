@@ -85,14 +85,14 @@ data class BitHarvestUiState(
         get() = GameCatalog.equippedLaserSkin(save)
 
     val discoveredCodexCount: Int
-        get() = CarrotTier.entries.count { save.upgradeLong(GameCatalog.codexKeyForOrdinal(it.ordinal)) > 0L }
+        get() = CarrotTier.entries.count { GameCatalog.codexCount(save, it.ordinal) > 0L }
 
-    /** +4% permanent credit & damage bonus per discovered carrot species (up to +32% for all 8!) */
+    /** +4% permanent credit & damage bonus per discovered carrot species (up to +48% for all 12!) */
     val codexBonusMultiplier: Double
         get() = 1.0 + discoveredCodexCount * 0.04
 
     fun codexHarvestCount(tier: CarrotTier): Long =
-        save.upgradeLong(GameCatalog.codexKeyForOrdinal(tier.ordinal))
+        GameCatalog.codexCount(save, tier.ordinal)
 
     val effectiveDamagePerHit: Double
         get() {
@@ -1038,9 +1038,11 @@ class BitHarvestViewModel(
                         val streakStep = if (c.tier == CarrotTier.TWIN) 2 else 1
                         val nextStreak = (combo.streakCount + streakStep).coerceAtMost(999)
                         val heatGain = when (c.tier) {
+                            CarrotTier.SUPERNOVA -> 0.45f
                             CarrotTier.ROYAL_GOLD -> 0.35f
                             CarrotTier.SOLAR_RING -> 0.25f
-                            CarrotTier.LIGHTNING -> 0.12f
+                            CarrotTier.PRISM -> 0.20f
+                            CarrotTier.LIGHTNING, CarrotTier.MAGMA, CarrotTier.BIO_SPORE -> 0.12f
                             CarrotTier.VOID, CarrotTier.PLASMA -> 0.10f
                             CarrotTier.TWIN -> 0.075f
                             else -> 0.052f
@@ -1190,6 +1192,83 @@ class BitHarvestViewModel(
                                     addPopup(c.nx, c.ny, c.nz, royalBonus, isCrit = true, isBoss = false, customText = "+${NumberFormatter.formatCash(royalBonus)} RE!")
                                 }
                             }
+                            CarrotTier.MAGMA -> {
+                                // Vulcanica: Eruzione Vulcanica — fiery shockwave + molten burns on 7 nearby carrots!
+                                addShockwave(c.nx, c.ny, c.nz, c.surfaceR, maxRadius = 0.31f, r = 1.0f, g = 0.36f, b = 0.08f)
+                                var burned = 0
+                                val magmaDmg = maxOf(baseDamage * 1.55, c.maxHp * 0.35)
+                                forEachNearbyAlive(c, radiusRadLocal = 0.36f, maxTargets = 7) { nb ->
+                                    burned++
+                                    damageCluster(nb, magmaDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.04f, 1.0f, 0.38f, 0.10f, 3)
+                                }
+                                if (burned > 0 && isPlayerLaser) {
+                                    addPopup(c.nx, c.ny, c.nz, 0.0, isCrit = true, isBoss = false, customText = "MAGMA ×$burned!")
+                                    tickSfx = GameSfx.CRIT_HIT
+                                }
+                            }
+                            CarrotTier.BIO_SPORE -> {
+                                // Bio-Tossica: Nube di Spore — corrodes 32% max HP off 8 nearby carrots!
+                                addShockwave(c.nx, c.ny, c.nz, c.surfaceR, maxRadius = 0.35f, r = 0.56f, g = 1.0f, b = 0.20f)
+                                var corroded = 0
+                                forEachNearbyAlive(c, radiusRadLocal = 0.40f, maxTargets = 8) { nb ->
+                                    corroded++
+                                    damageCluster(nb, nb.maxHp * 0.32, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.035f, 0.62f, 1.0f, 0.24f, 2)
+                                }
+                                if (corroded > 0 && isPlayerLaser) {
+                                    addPopup(c.nx, c.ny, c.nz, 0.0, isCrit = true, isBoss = false, customText = "SPORE ×$corroded!")
+                                }
+                            }
+                            CarrotTier.PRISM -> {
+                                // Prismatica: Rifrazione Arcobaleno — 6 rainbow rays + instant cash shimmer!
+                                addShockwave(c.nx, c.ny, c.nz, c.surfaceR, maxRadius = 0.34f, r = 1.0f, g = 0.48f, b = 0.90f)
+                                val prismDmg = maxOf(baseDamage * 2.10, c.maxHp * 0.40)
+                                val prismBonus = valuePerCarrot * 9.0
+                                earnedCash += prismBonus
+                                var hitCount = 0
+                                forEachNearbyAlive(c, radiusRadLocal = 0.40f, maxTargets = 6) { nb ->
+                                    val rc = when (hitCount % 3) {
+                                        0 -> Triple(1.0f, 0.42f, 0.84f)
+                                        1 -> Triple(0.32f, 0.96f, 1.0f)
+                                        else -> Triple(1.0f, 0.94f, 0.36f)
+                                    }
+                                    addLightningArc(
+                                        c.nx, c.ny, c.nz, c.surfaceR,
+                                        nb.nx, nb.ny, nb.nz, nb.surfaceR,
+                                        rc.first, rc.second, rc.third, life = 0.95f
+                                    )
+                                    damageCluster(nb, prismDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.04f, rc.first, rc.second, rc.third, 3)
+                                    hitCount++
+                                }
+                                if (hitCount > 0 && isPlayerLaser) {
+                                    addPopup(c.nx, c.ny, c.nz, prismBonus, isCrit = true, isBoss = false, customText = "PRISMA ×$hitCount!")
+                                    tickSfx = GameSfx.CRIT_HIT
+                                }
+                            }
+                            CarrotTier.SUPERNOVA -> {
+                                // Cosmica: Collasso Stellare — twin shockwaves hitting 12 neighbors for 280% damage + massive Fever!
+                                addShockwave(c.nx, c.ny, c.nz, c.surfaceR, maxRadius = 0.46f, r = 1.0f, g = 0.88f, b = 0.44f)
+                                addShockwave(c.nx, c.ny, c.nz, c.surfaceR, maxRadius = 0.34f, r = 0.32f, g = 0.94f, b = 1.0f, inward = true)
+                                val novaDmg = maxOf(baseDamage * 2.80, c.maxHp * 0.45)
+                                var blasted = 0
+                                forEachNearbyAlive(c, radiusRadLocal = 0.46f, maxTargets = 12) { nb ->
+                                    blasted++
+                                    addLightningArc(
+                                        c.nx, c.ny, c.nz, c.surfaceR,
+                                        nb.nx, nb.ny, nb.nz, nb.surfaceR,
+                                        1.0f, 0.82f, 0.36f, life = 1.0f
+                                    )
+                                    damageCluster(nb, novaDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = false)
+                                    addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.045f, 1.0f, 0.90f, 0.50f, 3)
+                                }
+                                if (isPlayerLaser) {
+                                    addPopup(c.nx, c.ny, c.nz, 0.0, isCrit = true, isBoss = false, customText = "SUPERNOVA ×$blasted!")
+                                    tickSfx = GameSfx.CRIT_HIT
+                                    triggerRareHaptic = true
+                                }
+                            }
                             CarrotTier.CLASSIC -> Unit
                         }
                     }
@@ -1206,16 +1285,22 @@ class BitHarvestViewModel(
                         CarrotTier.CRYO -> { sr = 0.24f; sg = 0.90f; sb = 1.0f }
                         CarrotTier.LIGHTNING -> { sr = 1.0f; sg = 0.92f; sb = 0.24f }
                         CarrotTier.TWIN -> { sr = 1.0f; sg = 0.44f; sb = 0.12f }
+                        CarrotTier.MAGMA -> { sr = 1.0f; sg = 0.36f; sb = 0.08f }
+                        CarrotTier.BIO_SPORE -> { sr = 0.56f; sg = 1.0f; sb = 0.22f }
+                        CarrotTier.PRISM -> { sr = 1.0f; sg = 0.54f; sb = 0.92f }
+                        CarrotTier.SUPERNOVA -> { sr = 1.0f; sg = 0.95f; sb = 0.62f }
                         CarrotTier.CLASSIC -> Unit
                     }
                     val sparkCount = when (c.tier) {
-                        CarrotTier.ROYAL_GOLD -> 6
-                        CarrotTier.LIGHTNING, CarrotTier.SOLAR_RING, CarrotTier.VOID, CarrotTier.PLASMA -> 4
+                        CarrotTier.SUPERNOVA -> 8
+                        CarrotTier.ROYAL_GOLD, CarrotTier.PRISM -> 6
+                        CarrotTier.LIGHTNING, CarrotTier.SOLAR_RING, CarrotTier.VOID, CarrotTier.PLASMA, CarrotTier.MAGMA, CarrotTier.BIO_SPORE -> 4
                         CarrotTier.CRYO -> 3
                         else -> 2
                     }
                     addSparksAt(c.nx, c.ny, c.nz, c.surfaceR + 0.035f, sr, sg, sb, sparkCount)
-                    addSparksAt(c.nx, c.ny, c.nz, c.surfaceR + 0.015f, 0.46f, 0.34f, 0.22f, 1)
+                    // Visible soil clod burst right at the ground socket so uprooting reads unmistakably!
+                    addSparksAt(c.nx, c.ny, c.nz, c.surfaceR + 0.014f, 0.48f, 0.34f, 0.19f, 3)
 
                     // Check 100% Grid Cell completion with strictly proportional, balanced reward!
                     if (cellAliveCount[cellIdx] == 0 && cellIsPlayable[cellIdx] && !cellClearedNotified[cellIdx]) {
@@ -1245,11 +1330,13 @@ class BitHarvestViewModel(
                         tickSfx = GameSfx.UPGRADE_BUY
                     }
 
-                    // Rare Crowned Royal Gold & Solar Ring carrots yield Bit-Shards; Royal Gold carries ultra-rare Relic roll
-                    if (c.tier == CarrotTier.ROYAL_GOLD || c.tier == CarrotTier.SOLAR_RING) {
+                    // Rare Crowned Royal Gold, Solar Ring & Supernova carrots yield Bit-Shards; Royal Gold / Supernova carry Relic roll
+                    if (c.tier == CarrotTier.SUPERNOVA) {
+                        save = save.copy(storedBitShards = save.storedBitShards + 2.0)
+                    } else if (c.tier == CarrotTier.ROYAL_GOLD || c.tier == CarrotTier.SOLAR_RING) {
                         save = save.copy(storedBitShards = save.storedBitShards + 1.0)
                     }
-                    if (c.tier == CarrotTier.ROYAL_GOLD) {
+                    if (c.tier == CarrotTier.ROYAL_GOLD || c.tier == CarrotTier.SUPERNOVA) {
                         val cooldownElapsed = (nowMs - lastRandomRelicDropMs) >= 240_000L
                         if (foundRelicSpec == null && cooldownElapsed && randomRelicsFoundOnPlanet < 1) {
                             val undiscovered = GameCatalog.relics.filter { spec ->
@@ -1844,9 +1931,8 @@ class BitHarvestViewModel(
                     for (ord in codexDelta.indices) {
                         val delta = codexDelta[ord]
                         if (delta > 0L) {
-                            val key = GameCatalog.codexKeyForOrdinal(ord)
-                            val prev = nextUpgrades[key] ?: 0L
-                            nextUpgrades[key] = prev + delta
+                            val prev = GameCatalog.codexCount(save, ord)
+                            GameCatalog.addCodexCount(nextUpgrades, ord, delta)
                             if (prev == 0L) {
                                 val tier = CarrotTier.entries[ord]
                                 banner = "CODEX SBLOCCATO: ${tier.label} (${tier.rarityLabel})! Potere: ${tier.abilityTitle}"

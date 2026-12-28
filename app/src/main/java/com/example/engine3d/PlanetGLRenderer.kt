@@ -784,10 +784,10 @@ class PlanetGLRenderer : GLSurfaceView.Renderer {
 
     private fun packClusterVisualState(c: CarrotCluster): Int {
         if (!c.alive) return 0
-        // 16 smooth extraction steps as HP drops from 100% -> 0% so carrots slide steadily out of the soil!
-        val hpBucket = (c.hpFraction * 16f).roundToInt().coerceIn(1, 16)
-        val flashBit = if (c.hitFlash > 0.06f) 32 else 0
-        val chilledBit = if (c.chilled) 64 else 0
+        // 32 smooth extraction steps as HP drops from 100% -> 0% so carrots slide fluidly out of the soil!
+        val hpBucket = (c.hpFraction * 32f).roundToInt().coerceIn(1, 32)
+        val flashBit = if (c.hitFlash > 0.06f) 64 else 0
+        val chilledBit = if (c.chilled) 128 else 0
         return hpBucket or flashBit or chilledBit
     }
 
@@ -1189,17 +1189,20 @@ class PlanetGLRenderer : GLSurfaceView.Renderer {
         for (i in 0 until count) {
             val p = pops[i]
             val progress = (1f - p.life).coerceIn(0f, 1f)
-            // Fast upward burst out of the earth + brief pop scale + gentle shrink at end (normalized to world space!)
-            val arcLift = (0.014f + (1f - (1f - progress) * (1f - progress)) * 0.095f) * worldNorm
+            // Fluid cubic ease-out launch skyward out of the soil + elastic pop bounce + smooth taper
+            val inv = 1f - progress
+            val easeOut = 1f - inv * inv * inv
+            val arcLift = (0.022f + easeOut * 0.135f) * worldNorm
             val r = p.surfaceR + arcLift
             val ax = p.nx * r
             val ay = p.ny * r
             val az = p.nz * r
 
-            val popScale = if (progress < 0.25f) {
-                1.0f + progress * 0.9f
+            val popScale = if (progress < 0.22f) {
+                1.0f + (progress / 0.22f) * 0.36f
             } else {
-                (1.225f - (progress - 0.25f) * 1.15f).coerceAtLeast(0.18f)
+                val tail = ((progress - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                (1.36f * (1f - tail * tail * 0.86f)).coerceAtLeast(0.14f)
             }
             val spriteSize = 0.054f * p.scale * popScale * worldNorm
             val halfW = spriteSize * 0.49f
@@ -1627,7 +1630,8 @@ class PlanetGLRenderer : GLSurfaceView.Renderer {
 
             val size = 0.056f * c.scale * wn
             val rootR = c.surfaceR - 0.001f * wn
-            val lift = size * 0.56f + 0.012f * wn
+            val pull = (1f - c.hpFraction).coerceIn(0f, 1f)
+            val lift = size * (0.58f + pull * 0.22f) + (0.012f + pull * 0.050f) * wn
             val cx = c.nx * rootR + ux * lift
             val cy = c.ny * rootR + uy * lift
             val cz = c.nz * rootR + uz * lift
@@ -2315,17 +2319,20 @@ class PlanetGLRenderer : GLSurfaceView.Renderer {
                     xOff = rx * uScale;
                     yOff = ry * uScale;
                 } else {
-                    // Subtle organic breeze on leaves + world-normalized vertical uprooting extraction out of the dirt hole!
+                    // Subtle organic breeze on leaves + unmistakable elastic uprooting extraction out of the soil!
                     float sway = sin(uTime * 2.2 + aMeta.z) * 0.016 * max(aCornerUv.y, 0.0);
-                    float buzz = sin(uTime * 68.0 + aMeta.z * 9.0) * 0.0028 * uCarrotNorm * hitActive * (0.25 + 0.75 * localY);
-                    float stretch = 1.0 + pullVal * 0.22 + hitActive * 0.06;
-                    float pullLift = (pullVal * 0.036 + hitActive * 0.0032) * uCarrotNorm;
-                    xOff = (aCornerUv.x + sway + buzz) * uScale;
+                    float tugAmp = (hitActive * 0.0052 + pullVal * 0.0028) * uCarrotNorm;
+                    float buzz = sin(uTime * 54.0 + aMeta.z * 9.0) * tugAmp * (0.20 + 0.80 * localY);
+                    float tilt = sin(uTime * 26.0 + aMeta.z * 5.0) * pullVal * 0.08 * localY;
+                    float stretch = 1.0 + pullVal * 0.28 + hitActive * 0.09;
+                    float squeeze = 1.0 - (pullVal * 0.09 + hitActive * 0.04);
+                    float pullLift = (pullVal * 0.056 + hitActive * 0.0062) * uCarrotNorm;
+                    xOff = (aCornerUv.x * squeeze + sway + buzz + tilt * aCornerUv.y) * uScale;
                     yOff = (aCornerUv.y * stretch + pullLift) * uScale;
                 }
 
                 vec3 viewPos = viewAnchor.xyz + vec3(right2D * xOff + up2D * yOff, 0.0);
-                viewPos.z += (0.008 * uCarrotNorm + max(aCornerUv.y, 0.0) * 0.26 + clamp(pullVal, 0.0, 1.0) * 0.014 * uCarrotNorm) * uScale;
+                viewPos.z += (0.008 * uCarrotNorm + max(aCornerUv.y, 0.0) * 0.26 + clamp(pullVal, 0.0, 1.0) * 0.018 * uCarrotNorm) * uScale;
 
                 gl_Position = uProj * vec4(viewPos, 1.0);
                 vUv = aCornerUv.zw;
@@ -2355,9 +2362,9 @@ class PlanetGLRenderer : GLSurfaceView.Renderer {
             varying mediump float vPull;
 
             void main() {
-                // Grounded soil burial: bottom 37% stays embedded underground while plump orange shoulder & leafy crown pop cleanly!
+                // Grounded soil burial: bottom 42% starts underground and slides all the way out to 0% as HP drains!
                 mediump float p = clamp(vPull, 0.0, 1.0);
-                mediump float soilCut = (vPull > 1.5) ? 0.0 : mix(0.37, 0.02, p);
+                mediump float soilCut = (vPull > 1.5) ? 0.0 : mix(0.42, 0.0, p);
                 if (vLocalY < soilCut) discard;
 
                 vec4 tex = texture2D(uSpriteTex, vUv);

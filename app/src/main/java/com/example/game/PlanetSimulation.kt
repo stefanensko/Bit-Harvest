@@ -209,7 +209,47 @@ enum class CarrotTier(
         hpMultiplier = 2.6f,
         valueMultiplier = 2.8,
         baseScale = 1.14f,
-        minPlanetIndex = 0
+        minPlanetIndex = 1
+    ),
+    MAGMA(
+        label = "Carota Magmatica",
+        rarityLabel = "VULCANICA",
+        abilityTitle = "Eruzione Vulcanica",
+        abilityDescription = "All'estrazione esplode in un cratere di lava che brucia 7 carote vicine infliggendo il 155% del tuo Danno!",
+        hpMultiplier = 4.5f,
+        valueMultiplier = 4.4,
+        baseScale = 1.16f,
+        minPlanetIndex = 2
+    ),
+    BIO_SPORE(
+        label = "Carota Spore Tossiche",
+        rarityLabel = "BIO-TOSSICA",
+        abilityTitle = "Nube di Spore",
+        abilityDescription = "Rilascia spore bioluminescenti su 8 carote circostanti, dissolvendo all'istante il 32% dei loro HP massimi!",
+        hpMultiplier = 7.2f,
+        valueMultiplier = 6.8,
+        baseScale = 1.22f,
+        minPlanetIndex = 3
+    ),
+    PRISM(
+        label = "Carota Prismatica",
+        rarityLabel = "PRISMATICA",
+        abilityTitle = "Rifrazione Arcobaleno",
+        abilityDescription = "Spara 6 raggi prismatici a catena sulle carote vicine (210% Danno) generando un bonus immediato di crediti!",
+        hpMultiplier = 12.8f,
+        valueMultiplier = 11.5,
+        baseScale = 1.30f,
+        minPlanetIndex = 4
+    ),
+    SUPERNOVA(
+        label = "Carota Supernova",
+        rarityLabel = "COSMICA",
+        abilityTitle = "Collasso Stellare",
+        abilityDescription = "Scatena una doppia onda d'urto stellare su 12 carote vicine (280% Danno), ricarica +45% Fever e dona +2 Bit-Shard!",
+        hpMultiplier = 32.0f,
+        valueMultiplier = 30.0,
+        baseScale = 1.48f,
+        minPlanetIndex = 7
     )
 }
 
@@ -604,116 +644,128 @@ object PlanetWorldGenerator {
         }
 
         val candidate = when (planetIdx) {
-            0 -> when { // Viridia Prime: Classic meadow + Twin shoots + sparkling Lightning carrots!
-                roll < 0.055f -> CarrotTier.LIGHTNING
-                roll < 0.195f -> CarrotTier.TWIN
+            0 -> when { // Planet #1: Classic + Twin shoots (clean, punchy start!)
+                roll < 0.18f -> CarrotTier.TWIN
                 else -> CarrotTier.CLASSIC
             }
-            1 -> when { // Aurelia Dune: Desert ochre + Cryo oasis + storm Lightning carrots
-                roll < 0.085f -> CarrotTier.LIGHTNING
-                roll < 0.275f -> CarrotTier.CRYO
-                roll < 0.50f -> CarrotTier.TWIN
-                else -> CarrotTier.CLASSIC
-            }
-            2 -> when { // Glacies-IX: Heavy Cryo tundra + Plasma + Lightning storms
+            1 -> when { // Planet #2: Unlocks Lightning + Cryo!
                 roll < 0.08f -> CarrotTier.LIGHTNING
-                roll < 0.23f -> CarrotTier.PLASMA
-                roll < 0.52f -> CarrotTier.CRYO
-                roll < 0.69f -> CarrotTier.TWIN
+                roll < 0.24f -> CarrotTier.CRYO
+                roll < 0.46f -> CarrotTier.TWIN
                 else -> CarrotTier.CLASSIC
             }
-            3 -> when { // Pyroclast-IV: Volcanic Plasma + Void + Lightning volcanic discharges
-                roll < 0.08f -> CarrotTier.LIGHTNING
-                roll < 0.23f -> CarrotTier.VOID
+            2 -> when { // Planet #3: Unlocks Magma + Plasma!
+                roll < 0.09f -> CarrotTier.MAGMA
+                roll < 0.18f -> CarrotTier.PLASMA
+                roll < 0.27f -> CarrotTier.LIGHTNING
+                roll < 0.48f -> CarrotTier.CRYO
+                roll < 0.68f -> CarrotTier.TWIN
+                else -> CarrotTier.CLASSIC
+            }
+            3 -> when { // Planet #4: Unlocks Bio-Spore + Void!
+                roll < 0.09f -> CarrotTier.BIO_SPORE
+                roll < 0.19f -> CarrotTier.VOID
+                roll < 0.31f -> CarrotTier.MAGMA
                 roll < 0.48f -> CarrotTier.PLASMA
-                roll < 0.59f -> CarrotTier.CRYO
-                roll < 0.77f -> CarrotTier.TWIN
+                roll < 0.58f -> CarrotTier.LIGHTNING
+                roll < 0.70f -> CarrotTier.CRYO
+                roll < 0.82f -> CarrotTier.TWIN
                 else -> CarrotTier.CLASSIC
             }
-            4 -> when { // Ametista-V: Crystal Plasma & Void + Solar Ring + Lightning
-                roll < 0.08f -> CarrotTier.LIGHTNING
-                roll < 0.17f -> CarrotTier.SOLAR_RING
-                roll < 0.34f -> CarrotTier.VOID
-                roll < 0.56f -> CarrotTier.PLASMA
-                roll < 0.71f -> CarrotTier.CRYO
-                roll < 0.84f -> CarrotTier.TWIN
+            4 -> when { // Planet #5: Unlocks Prism + Solar Ring!
+                roll < 0.07f -> CarrotTier.PRISM
+                roll < 0.15f -> CarrotTier.SOLAR_RING
+                roll < 0.26f -> CarrotTier.BIO_SPORE
+                roll < 0.39f -> CarrotTier.VOID
+                roll < 0.51f -> CarrotTier.MAGMA
+                roll < 0.64f -> CarrotTier.PLASMA
+                roll < 0.74f -> CarrotTier.LIGHTNING
+                roll < 0.83f -> CarrotTier.CRYO
+                roll < 0.91f -> CarrotTier.TWIN
                 else -> CarrotTier.CLASSIC
             }
-            5 -> when { // Satoshi Core: Balanced high-tech biome + Royal Gold + Lightning nodes
-                roll < 0.07f -> CarrotTier.ROYAL_GOLD
-                roll < 0.16f -> CarrotTier.LIGHTNING
-                roll < 0.28f -> CarrotTier.SOLAR_RING
-                roll < 0.45f -> CarrotTier.VOID
-                roll < 0.63f -> CarrotTier.PLASMA
-                roll < 0.76f -> CarrotTier.CRYO
-                roll < 0.88f -> CarrotTier.TWIN
-                else -> CarrotTier.CLASSIC
-            }
-            6 -> when { // Nebula-VII: Cosmic Plasma, Void & Lightning storms
-                roll < 0.06f -> CarrotTier.ROYAL_GOLD
-                roll < 0.16f -> CarrotTier.LIGHTNING
-                roll < 0.26f -> CarrotTier.SOLAR_RING
+            5 -> when { // Planet #6: Unlocks Royal Gold!
+                roll < 0.055f -> CarrotTier.ROYAL_GOLD
+                roll < 0.13f -> CarrotTier.PRISM
+                roll < 0.23f -> CarrotTier.SOLAR_RING
+                roll < 0.34f -> CarrotTier.BIO_SPORE
                 roll < 0.46f -> CarrotTier.VOID
-                roll < 0.71f -> CarrotTier.PLASMA
-                roll < 0.84f -> CarrotTier.CRYO
-                roll < 0.92f -> CarrotTier.TWIN
-                else -> CarrotTier.CLASSIC
-            }
-            7 -> when { // Aether-VIII: Bioluminescent Cryo + Solar + Lightning archipelagos
-                roll < 0.07f -> CarrotTier.ROYAL_GOLD
-                roll < 0.16f -> CarrotTier.LIGHTNING
-                roll < 0.29f -> CarrotTier.SOLAR_RING
-                roll < 0.40f -> CarrotTier.VOID
-                roll < 0.58f -> CarrotTier.PLASMA
-                roll < 0.81f -> CarrotTier.CRYO
-                roll < 0.92f -> CarrotTier.TWIN
-                else -> CarrotTier.CLASSIC
-            }
-            8 -> when { // Hyperion-IX: Blazing Solar Crown, Royal Gold & Storm Lightning finale
-                roll < 0.12f -> CarrotTier.ROYAL_GOLD
-                roll < 0.22f -> CarrotTier.LIGHTNING
-                roll < 0.42f -> CarrotTier.SOLAR_RING
-                roll < 0.60f -> CarrotTier.VOID
-                roll < 0.76f -> CarrotTier.PLASMA
-                roll < 0.85f -> CarrotTier.CRYO
+                roll < 0.57f -> CarrotTier.MAGMA
+                roll < 0.69f -> CarrotTier.PLASMA
+                roll < 0.78f -> CarrotTier.LIGHTNING
+                roll < 0.86f -> CarrotTier.CRYO
                 roll < 0.93f -> CarrotTier.TWIN
                 else -> CarrotTier.CLASSIC
             }
-            else -> when (biomeId % 9) { // Deep Sectors P#10+: Distinct exotic biome rotations
+            6 -> when { // Planet #7: Dense high-tier cosmic storms
+                roll < 0.065f -> CarrotTier.ROYAL_GOLD
+                roll < 0.15f -> CarrotTier.PRISM
+                roll < 0.25f -> CarrotTier.SOLAR_RING
+                roll < 0.37f -> CarrotTier.BIO_SPORE
+                roll < 0.50f -> CarrotTier.VOID
+                roll < 0.62f -> CarrotTier.MAGMA
+                roll < 0.74f -> CarrotTier.PLASMA
+                roll < 0.82f -> CarrotTier.LIGHTNING
+                roll < 0.89f -> CarrotTier.CRYO
+                roll < 0.95f -> CarrotTier.TWIN
+                else -> CarrotTier.CLASSIC
+            }
+            7 -> when { // Planet #8: Unlocks Supernova!
+                roll < 0.045f -> CarrotTier.SUPERNOVA
+                roll < 0.11f -> CarrotTier.ROYAL_GOLD
+                roll < 0.20f -> CarrotTier.PRISM
+                roll < 0.31f -> CarrotTier.SOLAR_RING
+                roll < 0.42f -> CarrotTier.BIO_SPORE
+                roll < 0.54f -> CarrotTier.VOID
+                roll < 0.66f -> CarrotTier.MAGMA
+                roll < 0.77f -> CarrotTier.PLASMA
+                roll < 0.85f -> CarrotTier.LIGHTNING
+                roll < 0.92f -> CarrotTier.CRYO
+                else -> CarrotTier.TWIN
+            }
+            else -> when (biomeId % 9) { // Deep Sectors P#9+: Full exotic rotations with Supernova!
                 2, 7 -> when {
-                    roll < 0.10f -> CarrotTier.ROYAL_GOLD
-                    roll < 0.20f -> CarrotTier.LIGHTNING
-                    roll < 0.33f -> CarrotTier.SOLAR_RING
-                    roll < 0.46f -> CarrotTier.VOID
-                    roll < 0.64f -> CarrotTier.PLASMA
+                    roll < 0.06f -> CarrotTier.SUPERNOVA
+                    roll < 0.13f -> CarrotTier.ROYAL_GOLD
+                    roll < 0.23f -> CarrotTier.PRISM
+                    roll < 0.34f -> CarrotTier.SOLAR_RING
+                    roll < 0.47f -> CarrotTier.BIO_SPORE
+                    roll < 0.60f -> CarrotTier.VOID
+                    roll < 0.73f -> CarrotTier.PLASMA
                     roll < 0.86f -> CarrotTier.CRYO
-                    else -> CarrotTier.TWIN
+                    else -> CarrotTier.LIGHTNING
                 }
                 1, 3, 8 -> when {
-                    roll < 0.13f -> CarrotTier.ROYAL_GOLD
-                    roll < 0.23f -> CarrotTier.LIGHTNING
-                    roll < 0.44f -> CarrotTier.SOLAR_RING
-                    roll < 0.65f -> CarrotTier.VOID
-                    roll < 0.83f -> CarrotTier.PLASMA
-                    else -> CarrotTier.TWIN
+                    roll < 0.07f -> CarrotTier.SUPERNOVA
+                    roll < 0.15f -> CarrotTier.ROYAL_GOLD
+                    roll < 0.26f -> CarrotTier.PRISM
+                    roll < 0.40f -> CarrotTier.SOLAR_RING
+                    roll < 0.56f -> CarrotTier.MAGMA
+                    roll < 0.70f -> CarrotTier.VOID
+                    roll < 0.84f -> CarrotTier.PLASMA
+                    else -> CarrotTier.LIGHTNING
                 }
                 4, 6 -> when {
-                    roll < 0.10f -> CarrotTier.ROYAL_GOLD
-                    roll < 0.20f -> CarrotTier.LIGHTNING
-                    roll < 0.33f -> CarrotTier.SOLAR_RING
-                    roll < 0.56f -> CarrotTier.VOID
-                    roll < 0.81f -> CarrotTier.PLASMA
+                    roll < 0.065f -> CarrotTier.SUPERNOVA
+                    roll < 0.14f -> CarrotTier.ROYAL_GOLD
+                    roll < 0.26f -> CarrotTier.PRISM
+                    roll < 0.38f -> CarrotTier.BIO_SPORE
+                    roll < 0.54f -> CarrotTier.VOID
+                    roll < 0.70f -> CarrotTier.PLASMA
+                    roll < 0.85f -> CarrotTier.MAGMA
                     else -> CarrotTier.CRYO
                 }
                 else -> when {
-                    roll < 0.11f -> CarrotTier.ROYAL_GOLD
-                    roll < 0.21f -> CarrotTier.LIGHTNING
-                    roll < 0.35f -> CarrotTier.SOLAR_RING
-                    roll < 0.51f -> CarrotTier.VOID
-                    roll < 0.69f -> CarrotTier.PLASMA
-                    roll < 0.81f -> CarrotTier.CRYO
-                    roll < 0.91f -> CarrotTier.TWIN
-                    else -> CarrotTier.CLASSIC
+                    roll < 0.06f -> CarrotTier.SUPERNOVA
+                    roll < 0.13f -> CarrotTier.ROYAL_GOLD
+                    roll < 0.22f -> CarrotTier.PRISM
+                    roll < 0.33f -> CarrotTier.SOLAR_RING
+                    roll < 0.45f -> CarrotTier.BIO_SPORE
+                    roll < 0.57f -> CarrotTier.MAGMA
+                    roll < 0.69f -> CarrotTier.VOID
+                    roll < 0.80f -> CarrotTier.PLASMA
+                    roll < 0.90f -> CarrotTier.LIGHTNING
+                    else -> CarrotTier.CRYO
                 }
             }
         }
