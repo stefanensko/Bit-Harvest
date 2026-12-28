@@ -1,6 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -594,20 +601,34 @@ private fun CurrencyHudPill(
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    val smoothCash = rememberSmoothedDouble(uiState.save.cash)
+                    val pulse = remember { Animatable(1f) }
+                    LaunchedEffect(uiState.save.cash) {
+                        // Soft "juice" bump whenever the balance jumps up noticeably
+                        if (uiState.save.cash > smoothCash * 1.004 + 1.0) {
+                            pulse.snapTo(1.09f)
+                            pulse.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 380f))
+                        }
+                    }
                     Text(
-                        text = NumberFormatter.formatCash(uiState.save.cash),
-                        style = MaterialTheme.typography.titleMedium,
+                        text = NumberFormatter.formatCash(smoothCash),
+                        style = MaterialTheme.typography.titleLarge,
                         color = WarmParchmentText,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Black,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = pulse.value
+                            scaleY = pulse.value
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                        }
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         val subText = if (uiState.cashPerMinute > 0.5) {
-                            "+${NumberFormatter.formatCash(uiState.cashPerMinute)}/m"
+                            "+${NumberFormatter.formatCash(uiState.cashPerMinute / 60.0)}/s"
                         } else {
                             "DMG ${NumberFormatter.formatCompact(uiState.effectiveDamagePerHit, 1)}"
                         }
@@ -840,17 +861,32 @@ private fun SciFiUpgradeCard(
     val pressed by interactionSource.collectIsPressedAsState()
     val cardShape = RoundedCornerShape(12.dp)
 
+    // Incremental feedback: affordable cards breathe, and a purchase makes the card "pop".
+    val glow by rememberInfiniteTransition(label = "afford").animateFloat(
+        initialValue = 0.45f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "affordGlow"
+    )
+    val buyPop = remember { Animatable(1f) }
+    var lastLevel by remember { mutableStateOf(level) }
+    LaunchedEffect(level) {
+        if (level > lastLevel) {
+            buyPop.snapTo(1.12f)
+            buyPop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 420f))
+        }
+        lastLevel = level
+    }
+
     Box(
         modifier = modifier
             .height(74.dp)
-            .scale(if (pressed && canAfford) 0.96f else 1f)
+            .scale((if (pressed && canAfford) 0.96f else 1f) * buyPop.value)
             .clip(cardShape)
             .background(
                 if (canAfford) Color(0xFF17243A) else Color(0xFF0F1727)
             )
             .border(
-                width = if (canAfford) 1.4.dp else 1.dp,
-                color = if (canAfford) accent else Color(0xFF283856),
+                width = if (canAfford) 1.6.dp else 1.dp,
+                color = if (canAfford) accent.copy(alpha = glow) else Color(0xFF283856),
                 shape = cardShape
             )
             .clickable(
@@ -1471,4 +1507,21 @@ private fun DailyChallengeLiveBanner(
             }
         }
     }
+}
+
+
+/** Eases a fast-changing Double toward its target so counters roll up instead of snapping. */
+@Composable
+private fun rememberSmoothedDouble(target: Double): Double {
+    var shown by remember { mutableDoubleStateOf(target) }
+    val latest by rememberUpdatedState(target)
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameNanos { }
+            val t = latest
+            val diff = t - shown
+            shown = if (kotlin.math.abs(diff) <= kotlin.math.max(0.5, kotlin.math.abs(t) * 1e-4)) t else shown + diff * 0.22
+        }
+    }
+    return shown
 }

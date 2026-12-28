@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.GameSfx
 import com.example.data.ActiveSkillType
+import com.example.data.ProceduralWorlds
 import com.example.data.BuyQuantity
 import com.example.data.DailyChallengeRule
 import com.example.data.DiscoveredRelic
@@ -313,6 +314,7 @@ class BitHarvestViewModel(
             discoveredRelicsCount = 0L,
             autoSellEnabled = true,
             upgrades = mapOf(
+                GameCatalog.KEY_WORLD_SEED to ProceduralWorlds.newWorldSeed().also { GameCatalog.worldSeed = it },
                 GameCatalog.KEY_PLANET_INDEX to 0L,
                 GameCatalog.KEY_MAX_PLANET_INDEX to 0L,
                 GameCatalog.KEY_MAX_PLANET_TENTHS to 0L,
@@ -329,10 +331,13 @@ class BitHarvestViewModel(
                 discoveredRelicsCount = raw.discoveredRelicsCount
             )
         }
+        val seed = raw.upgradeLong(GameCatalog.KEY_WORLD_SEED).takeIf { it > 0L } ?: ProceduralWorlds.newWorldSeed()
+        GameCatalog.worldSeed = seed
         val planetIdx = raw.upgradeLevel(GameCatalog.KEY_PLANET_INDEX).coerceAtLeast(0)
         val spec = GameCatalog.planetAt(planetIdx)
         return raw.copy(
-            storedCarrots = raw.storedCarrots.coerceIn(0.0, spec.totalCarrots)
+            storedCarrots = raw.storedCarrots.coerceIn(0.0, spec.totalCarrots),
+            upgrades = raw.upgrades + (GameCatalog.KEY_WORLD_SEED to seed)
         )
     }
 
@@ -2201,6 +2206,8 @@ class BitHarvestViewModel(
             val nextTotalPts = prevTotalPts + earnedPts
             preserved[GameCatalog.KEY_TOTAL_PRESTIGE_PTS] = nextTotalPts
             preserved[GameCatalog.KEY_PLANET_INDEX] = 0L
+            // New run -> brand new random worlds
+            preserved[GameCatalog.KEY_WORLD_SEED] = ProceduralWorlds.newWorldSeed().also { GameCatalog.worldSeed = it }
 
             val hyperStartLvl = (preserved[GameCatalog.PT_HYPER_START] ?: 0L).toInt()
             val startCash = 15.0 * 1.9.pow(hyperStartLvl) * (if (nextPrestigeCount >= 1L) 2.0 else 1.0)

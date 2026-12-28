@@ -837,8 +837,45 @@ object GameCatalog {
         )
     )
 
+    /** Seed of the current run's random worlds. Re-rolled on every prestige and stored in the save. */
+    const val KEY_WORLD_SEED = "world_seed"
+
+    @Volatile
+    var worldSeed: Long = 1L
+    private val planetCache = java.util.concurrent.ConcurrentHashMap<Long, PlanetSpec>()
+
+    /**
+     * Procedural planet: carrots, size and economy come from the level curve; the look (name, biome,
+     * palette, terrain, music) is random from [worldSeed].
+     */
     fun planetAt(index: Int): PlanetSpec {
         val safeIdx = index.coerceAtLeast(0)
+        val seed = worldSeed
+        val key = seed * 4096L + safeIdx
+        planetCache[key]?.let { return it }
+        if (planetCache.size > 256) planetCache.clear()
+        val base = scaledPlanetAt(safeIdx)
+        val st = ProceduralWorlds.styleFor(seed, safeIdx)
+        val spec = base.copy(
+            name = st.name,
+            subtitle = if (base.hasBoss) "${st.subtitle} • PIANETA BOSS" else st.subtitle,
+            oceanLevel = st.oceanLevel,
+            landLowColor = st.landLow,
+            landHighColor = st.landHigh,
+            oceanDeepColor = st.oceanDeep,
+            oceanShallowColor = st.oceanShallow,
+            veinColor = st.vein,
+            atmosphereColor = st.atmosphere,
+            geologySeed = st.geologySeed,
+            musicThemeId = st.musicThemeId,
+            boss = base.boss?.copy(coreColor = st.vein, shieldColor = st.atmosphere)
+        )
+        planetCache[key] = spec
+        return spec
+    }
+
+    private fun scaledPlanetAt(index: Int): PlanetSpec {
+        val safeIdx = index
         if (safeIdx < handcraftedPlanets.size) {
             return handcraftedPlanets[safeIdx]
         }
