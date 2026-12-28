@@ -52,11 +52,13 @@ fun PlanetWorldView(
     onTouchBeamTarget: (Float?, Float?, Float?) -> Unit,
     onTouchHarvestPulse: (Float, Float, Float) -> Unit,
     onCameraSectorChanged: (Int) -> Unit = {},
+    onUserRotatedCamera: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val latestBeamTarget by rememberUpdatedState(onTouchBeamTarget)
     val latestHarvestPulse by rememberUpdatedState(onTouchHarvestPulse)
     val latestSectorChanged by rememberUpdatedState(onCameraSectorChanged)
+    val latestCameraRotated by rememberUpdatedState(onUserRotatedCamera)
     val latestBossActive by rememberUpdatedState(bossActive)
     val latestLonSectors by rememberUpdatedState(lonSectors)
     val latestLatBands by rememberUpdatedState(latBands)
@@ -184,6 +186,9 @@ fun PlanetWorldView(
                                     val dy = mid.y - prevMid!!.y
                                     if (dx.isFinite() && dy.isFinite() && (dx * dx + dy * dy) > 0.04f) {
                                         renderer.rotateByScreenDelta(dx, dy, dtSec)
+                                        if (dx * dx + dy * dy > 16f) {
+                                            latestCameraRotated()
+                                        }
                                         val cell = renderer.cameraFacingCell(latestLonSectors, latestLatBands)
                                         if (cell != lastReportedCell) {
                                             lastReportedCell = cell
@@ -195,6 +200,9 @@ fun PlanetWorldView(
                                         val zoom = (span / prevSpan).coerceIn(0.84f, 1.18f)
                                         if (zoom != 1f && zoom.isFinite()) {
                                             renderer.zoomByScale(zoom)
+                                            if (kotlin.math.abs(zoom - 1f) > 0.025f) {
+                                                latestCameraRotated()
+                                            }
                                         }
                                     }
 

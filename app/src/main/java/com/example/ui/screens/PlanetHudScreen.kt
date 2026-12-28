@@ -150,6 +150,59 @@ fun PlanetHudScreen(
     onBackToStart: () -> Unit
 ) {
     var openTreeTab by remember { mutableStateOf<com.example.data.SkillTreeTab?>(null) }
+    val hudContext = androidx.compose.ui.platform.LocalContext.current
+    var tutorialStep by remember {
+        mutableStateOf(
+            if (uiState.currentPlanet.index == 0 && !TutorialPrefs.isCompleted(hudContext)) {
+                TutorialStep.ROTATE_CAMERA
+            } else {
+                TutorialStep.NONE
+            }
+        )
+    }
+    var carrotsAtHarvestStart by remember { mutableDoubleStateOf(uiState.save.storedCarrots) }
+    var evoLevelsAtTreeStart by remember { mutableStateOf(0) }
+    val totalEvoLevels = com.example.data.EvolutionCatalog.evoTreeNodes.sumOf {
+        com.example.data.EvolutionCatalog.nodeLevel(uiState.save, it.id)
+    }
+
+    // Automatic blocking progression through Tutorial Steps 2 -> 3 -> 4 -> 5 -> 6
+    LaunchedEffect(uiState.save.storedCarrots, uiState.save.cash, totalEvoLevels, tutorialStep, uiState.currentPlanet.index) {
+        if (uiState.currentPlanet.index > 0 && tutorialStep != TutorialStep.NONE) {
+            TutorialPrefs.markCompleted(hudContext)
+            tutorialStep = TutorialStep.NONE
+            return@LaunchedEffect
+        }
+        when (tutorialStep) {
+            TutorialStep.HARVEST_FIRST_CARROT -> {
+                if (uiState.save.storedCarrots > carrotsAtHarvestStart + 0.45) {
+                    val canAffordFirst = com.example.data.EvolutionCatalog.canAffordAnyInTab(
+                        uiState.save, com.example.data.SkillTreeTab.EVOLUTION
+                    )
+                    tutorialStep = if (canAffordFirst) TutorialStep.OPEN_EVO_TREE else TutorialStep.EARN_FIRST_UPGRADE
+                }
+            }
+            TutorialStep.EARN_FIRST_UPGRADE -> {
+                if (com.example.data.EvolutionCatalog.canAffordAnyInTab(
+                        uiState.save, com.example.data.SkillTreeTab.EVOLUTION
+                    )
+                ) {
+                    tutorialStep = TutorialStep.OPEN_EVO_TREE
+                }
+            }
+            TutorialStep.BUY_FIRST_NODE -> {
+                if (totalEvoLevels > evoLevelsAtTreeStart) {
+                    openTreeTab = null
+                    tutorialStep = TutorialStep.CELEBRATE
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    val laserBlockedByTutorial = tutorialStep == TutorialStep.ROTATE_CAMERA ||
+        tutorialStep == TutorialStep.OPEN_EVO_TREE ||
+        tutorialStep == TutorialStep.CELEBRATE
 
     Box(
         modifier = Modifier
@@ -163,9 +216,20 @@ fun PlanetHudScreen(
             latBands = uiState.currentPlanet.latBands,
             damagePopups = uiState.damagePopups,
             renderer = renderer,
-            onTouchBeamTarget = onTouchBeamTarget,
-            onTouchHarvestPulse = onTouchHarvestPulse,
+            onTouchBeamTarget = { x, y, z ->
+                if (laserBlockedByTutorial) onTouchBeamTarget(null, null, null)
+                else onTouchBeamTarget(x, y, z)
+            },
+            onTouchHarvestPulse = { x, y, z ->
+                if (!laserBlockedByTutorial) onTouchHarvestPulse(x, y, z)
+            },
             onCameraSectorChanged = onCameraSectorChanged,
+            onUserRotatedCamera = {
+                if (tutorialStep == TutorialStep.ROTATE_CAMERA) {
+                    carrotsAtHarvestStart = uiState.save.storedCarrots
+                    tutorialStep = TutorialStep.HARVEST_FIRST_CARROT
+                }
+            },
             modifier = Modifier.fillMaxSize()
         )
 
@@ -449,7 +513,13 @@ fun PlanetHudScreen(
                             color = if (evoAff) HarvestAmber else Color(0xFF2E3F61),
                             shape = evoShape
                         )
-                        .clickable { openTreeTab = com.example.data.SkillTreeTab.EVOLUTION }
+                        .clickable {
+                            if (tutorialStep == TutorialStep.OPEN_EVO_TREE) {
+                                evoLevelsAtTreeStart = totalEvoLevels
+                                tutorialStep = TutorialStep.BUY_FIRST_NODE
+                            }
+                            openTreeTab = com.example.data.SkillTreeTab.EVOLUTION
+                        }
                         .testTag("tree_evolution"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -606,17 +676,113 @@ fun PlanetHudScreen(
             }
         }
 
+        // ==================== INTERACTIVE PLANET 1 TUTORIAL (PROF. RADICE) ====================
+        if (tutorialStep != TutorialStep.NONE && openTreeTab == null && uiState.activeLoreChapter == null) {
+            when (tutorialStep) {
+                TutorialStep.ROTATE_CAMERA -> {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 12.dp, vertical = 148.dp)
+                    ) {
+                        ProfRadiceSpeechCard(
+                            stepBadge = "PASSO 1/4",
+                            title = "Esplora il Pianeta in 3D!",
+                            message = "Ehi recluta! Sono il Prof. Radice! Metti 2 DITA sul pianeta e trascina per ruotare la telecamera. Finché non lo fai non partiamo!",
+                            accent = ShardCyan
+                        )
+                    }
+                }
+                TutorialStep.HARVEST_FIRST_CARROT -> {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 12.dp, vertical = 148.dp)
+                    ) {
+                        ProfRadiceSpeechCard(
+                            stepBadge = "PASSO 2/4",
+                            title = "Estirpa la prima Carota!",
+                            message = "Perfetto! Ora tieni premuto con 1 DITO sopra una carota: guarda la barretta scendere finché non la strappi dal terreno!",
+                            accent = BioEmerald
+                        )
+                    }
+                }
+                TutorialStep.EARN_FIRST_UPGRADE -> {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 12.dp, vertical = 148.dp)
+                    ) {
+                        ProfRadiceSpeechCard(
+                            stepBadge = "PASSO 3/4",
+                            title = "Raccogli Crediti per l'Albero!",
+                            message = "Ottimo colpo! Estirpa ancora qualche carota finché non raggiungi $8 (ora hai ${NumberFormatter.formatCash(uiState.save.cash)}) per il tuo primo potenziamento!",
+                            accent = GoldJackpot
+                        )
+                    }
+                }
+                TutorialStep.OPEN_EVO_TREE -> {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 12.dp, end = 12.dp, bottom = 74.dp),
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ProfRadiceSpeechCard(
+                            stepBadge = "PASSO 4/4",
+                            title = "Tempo di Evolvere!",
+                            message = "Hai abbastanza crediti! Tocca ALBERO EVOLUZIONE qui sotto per sbloccare il tuo primo nodo di potenza!",
+                            accent = BioEmerald
+                        )
+                        BouncingTutorialArrow(
+                            pointDown = true,
+                            label = "TOCCA ALBERO EVOLUZIONE!",
+                            accent = BioEmerald,
+                            modifier = Modifier.padding(start = 24.dp)
+                        )
+                    }
+                }
+                TutorialStep.CELEBRATE -> {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        ProfRadiceSpeechCard(
+                            stepBadge = "COMPLETATO!",
+                            title = "Sei pronto al comando!",
+                            message = "Fantastico! Continua a scalare l'Albero Evoluzione, completa ogni spicchio al 100% e fai esplodere il pianeta per saltare nel prossimo mondo!",
+                            accent = GoldJackpot,
+                            ctaLabel = "INIZIAMO!",
+                            onCtaClick = {
+                                TutorialPrefs.markCompleted(hudContext)
+                                tutorialStep = TutorialStep.NONE
+                            }
+                        )
+                    }
+                }
+                else -> Unit
+            }
+        }
+
         openTreeTab?.let { tab ->
             EvolutionTreeDialog(
                 initialTab = tab,
                 uiState = uiState,
+                tutorialBuyGuide = (tutorialStep == TutorialStep.BUY_FIRST_NODE),
                 onPurchaseNode = onPurchaseUpgrade,
                 onSetBuyQuantity = onSetBuyQuantity,
                 onExecutePrestige = {
                     onExecutePrestige()
                     openTreeTab = null
                 },
-                onDismiss = { openTreeTab = null }
+                onDismiss = {
+                    openTreeTab = null
+                    if (tutorialStep == TutorialStep.BUY_FIRST_NODE) {
+                        tutorialStep = TutorialStep.OPEN_EVO_TREE
+                    }
+                }
             )
         }
     }

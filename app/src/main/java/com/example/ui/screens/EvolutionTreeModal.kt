@@ -128,6 +128,7 @@ private fun iconForKind(kind: NodeIconKind): ImageVector = when (kind) {
 fun EvolutionTreeDialog(
     initialTab: SkillTreeTab = SkillTreeTab.EVOLUTION,
     uiState: BitHarvestUiState,
+    tutorialBuyGuide: Boolean = false,
     onPurchaseNode: (String) -> Unit,
     onSetBuyQuantity: (BuyQuantity) -> Unit,
     onExecutePrestige: () -> Unit,
@@ -565,6 +566,26 @@ fun EvolutionTreeDialog(
                             .align(Alignment.TopStart)
                             .padding(12.dp)
                     )
+
+                    if (tutorialBuyGuide) {
+                        ProfRadiceSpeechCard(
+                            stepBadge = "PASSO 4/4",
+                            title = "Sblocca il tuo primo Potenziamento!",
+                            message = "Questo è l'Albero di Evoluzione: ogni nodo sblocca i rami vicini. Premi il pulsante qui sotto per potenziare!",
+                            accent = BioEmerald,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                        BouncingTutorialArrow(
+                            pointDown = true,
+                            label = "PREMI QUI PER COMPRARE!",
+                            accent = BioEmerald,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 10.dp, bottom = 6.dp)
+                        )
+                    }
                 }
 
                 // ==================== BOTTOM NODE INSPECTOR BAR ====================
