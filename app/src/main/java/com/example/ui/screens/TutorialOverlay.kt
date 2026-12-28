@@ -95,7 +95,7 @@ enum class WandTarget {
 
 object TutorialPrefs {
     private const val PREFS_NAME = "bitharvest_tutorial_prefs"
-    private const val KEY_DONE_V2 = "tutorial_3d_done_v3"
+    private const val KEY_DONE_V2 = "tutorial_3d_done_v4"
 
     fun isCompleted(context: Context): Boolean =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -389,10 +389,9 @@ fun ProfRadiceSpeechCard(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy((-4).dp)
+        horizontalArrangement = Arrangement.spacedBy((-8).dp)
     ) {
         val mascotComposable: @Composable () -> Unit = {
-            // Compute exact shoulder & aim angle in root coordinates!
             val bounds = mascotBoundsRoot
             val fallbackAngleRad = when (wandTarget) {
                 WandTarget.PLANET_UP -> -1.10f
@@ -405,305 +404,31 @@ fun ProfRadiceSpeechCard(
             val aimAngleRad = if (bounds != null && targetPointRoot != null) {
                 val shoulderRoot = Offset(
                     x = bounds.left + bounds.width * 0.50f,
-                    y = bounds.top + bounds.height * 0.60f
+                    y = bounds.top + bounds.height * 0.58f
                 )
                 atan2(targetPointRoot.y - shoulderRoot.y, targetPointRoot.x - shoulderRoot.x)
             } else {
                 fallbackAngleRad
             }
 
-            // 3D perspective turn toward the aim direction!
-            val turnY = (cos(aimAngleRad) * 18f).coerceIn(-20f, 20f)
-            val tiltX = (-sin(aimAngleRad) * 10f).coerceIn(-12f, 12f)
-
             Box(
                 modifier = Modifier
-                    .size(112.dp)
+                    .size(134.dp)
                     .onGloballyPositioned { coords ->
-                        val b = coords.boundsInRoot()
-                        mascotBoundsRoot = b
-                        // Compute exact wand tip in root coordinates and notify spotlight overlay!
-                        val shoulderRoot = Offset(
-                            x = b.left + b.width * 0.50f,
-                            y = b.top + b.height * 0.60f + bobY * coords.size.height / 112f
-                        )
-                        val wandLenPx = b.width * 0.56f
-                        val tipRoot = Offset(
-                            x = shoulderRoot.x + cos(aimAngleRad) * wandLenPx,
-                            y = shoulderRoot.y + sin(aimAngleRad) * wandLenPx
-                        )
-                        onWandTipPositioned?.invoke(tipRoot)
-                    }
-                    .graphicsLayer {
-                        cameraDistance = 14f * density
-                        translationY = bobY * density
-                        rotationY = turnY
-                        rotationX = tiltX
+                        mascotBoundsRoot = coords.boundsInRoot()
                     }
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    val cx = w * 0.50f
-                    val cy = h * 0.56f
-
-                    // 1. Soft floating 3D ground/ambient neon aura
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(accent.copy(alpha = 0.28f * laserPulse), Color.Transparent),
-                            center = Offset(cx, cy + h * 0.08f),
-                            radius = w * 0.48f
-                        ),
-                        radius = w * 0.48f,
-                        center = Offset(cx, cy + h * 0.08f)
-                    )
-
-                    // 2. 3D Punk Leafy Mohawk (5 volumetric shaded leaves swaying independently)
-                    val leafAngles = floatArrayOf(-0.62f, -0.30f, 0.02f, 0.34f, 0.64f)
-                    val leafLengths = floatArrayOf(0.24f, 0.30f, 0.34f, 0.28f, 0.22f)
-                    for (i in leafAngles.indices) {
-                        val a = -PI.toFloat() / 2f + leafAngles[i] + leafSway * 0.07f * (if (i % 2 == 0) 1f else -0.8f)
-                        val len = h * leafLengths[i]
-                        val base = Offset(cx + (i - 2) * w * 0.032f, h * 0.28f)
-                        val tip = Offset(base.x + cos(a) * len, base.y + sin(a) * len)
-                        val perp = Offset(-sin(a), cos(a)) * (w * 0.065f)
-                        val leafPath = Path().apply {
-                            moveTo(base.x - perp.x * 0.45f, base.y - perp.y * 0.45f)
-                            quadraticTo(
-                                (base.x + tip.x) * 0.5f - perp.x,
-                                (base.y + tip.y) * 0.5f - perp.y,
-                                tip.x,
-                                tip.y
-                            )
-                            quadraticTo(
-                                (base.x + tip.x) * 0.5f + perp.x,
-                                (base.y + tip.y) * 0.5f + perp.y,
-                                base.x + perp.x * 0.45f,
-                                base.y + perp.y * 0.45f
-                            )
-                            close()
+                com.example.gl.ProfRadice3DView(
+                    aimAngleRad = aimAngleRad,
+                    accent = accent,
+                    onLocalWandTip = { localTip ->
+                        val b = mascotBoundsRoot
+                        if (b != null) {
+                            onWandTipPositioned?.invoke(Offset(b.left + localTip.x, b.top + localTip.y))
                         }
-                        drawPath(
-                            path = leafPath,
-                            brush = Brush.linearGradient(
-                                colors = listOf(Color(0xFF0A6B3B), Color(0xFF1EE882), Color(0xFFA8FFCE)),
-                                start = base,
-                                end = tip
-                            )
-                        )
-                        drawPath(
-                            path = leafPath,
-                            color = Color(0xFF042616),
-                            style = Stroke(width = 1.2.dp.toPx())
-                        )
-                    }
-
-                    // 3. 3D Volumetric Tapered Carrot Body
-                    val topY = h * 0.26f
-                    val botY = h * 0.90f
-                    val topHalfW = w * 0.24f
-                    val bodyPath = Path().apply {
-                        moveTo(cx - topHalfW, topY + h * 0.06f)
-                        cubicTo(
-                            cx - topHalfW * 0.95f, topY - h * 0.03f,
-                            cx + topHalfW * 0.95f, topY - h * 0.03f,
-                            cx + topHalfW, topY + h * 0.06f
-                        )
-                        cubicTo(
-                            cx + topHalfW * 0.98f, h * 0.58f,
-                            cx + topHalfW * 0.34f, h * 0.84f,
-                            cx, botY
-                        )
-                        cubicTo(
-                            cx - topHalfW * 0.34f, h * 0.84f,
-                            cx - topHalfW * 0.98f, h * 0.58f,
-                            cx - topHalfW, topY + h * 0.06f
-                        )
-                        close()
-                    }
-                    // 3D cylindrical directional shading (bright left-front specular -> rich orange -> deep shadow rim)
-                    drawPath(
-                        path = bodyPath,
-                        brush = Brush.horizontalGradient(
-                            colorStops = arrayOf(
-                                0.00f to Color(0xFFFFB74D),
-                                0.25f to Color(0xFFFF7A1A),
-                                0.65f to Color(0xFFD84315),
-                                1.00f to Color(0xFF6E1A08)
-                            ),
-                            startX = cx - topHalfW,
-                            endX = cx + topHalfW
-                        )
-                    )
-                    // 3D glossy vertical specular highlight strip
-                    drawLine(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.0f)),
-                            startY = topY + h * 0.05f,
-                            endY = botY - h * 0.12f
-                        ),
-                        start = Offset(cx - topHalfW * 0.46f, topY + h * 0.09f),
-                        end = Offset(cx - topHalfW * 0.16f, botY - h * 0.16f),
-                        strokeWidth = 4.2.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    // Organic 3D carrot horizontal ridges
-                    for (rIdx in 0..2) {
-                        val ry = h * (0.64f + rIdx * 0.085f)
-                        val rw = topHalfW * (0.62f - rIdx * 0.16f)
-                        drawLine(
-                            color = Color(0xFF7A2008).copy(alpha = 0.65f),
-                            start = Offset(cx - rw * 0.5f, ry),
-                            end = Offset(cx + rw * 0.8f, ry + 1.5.dp.toPx()),
-                            strokeWidth = 1.6.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
-                    // Neon rim light on silhouette
-                    drawPath(
-                        path = bodyPath,
-                        color = Color(0xFFFFCA6B).copy(alpha = 0.7f),
-                        style = Stroke(width = 1.4.dp.toPx())
-                    )
-
-                    // 4. 3D Cyberpunk Goggles (strap + metallic bevel rings + cyan glass + tracking pupils!)
-                    val eyeY = h * 0.44f
-                    val eyeSpan = w * 0.115f
-                    val goggleR = w * 0.105f
-                    // Dark cyber strap wrapping around the 3D body
-                    drawLine(
-                        color = Color(0xFF1A2233),
-                        start = Offset(cx - topHalfW * 0.96f, eyeY),
-                        end = Offset(cx + topHalfW * 0.96f, eyeY),
-                        strokeWidth = 5.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    val pupilLook = Offset(cos(aimAngleRad) * goggleR * 0.30f, sin(aimAngleRad) * goggleR * 0.25f)
-                    for (side in listOf(-1f, 1f)) {
-                        val ex = cx + side * eyeSpan
-                        val ec = Offset(ex, eyeY)
-                        // 3D metallic goggle bezel
-                        drawCircle(
-                            brush = Brush.linearGradient(
-                                colors = listOf(Color(0xFF90A4AE), Color(0xFF263238)),
-                                start = Offset(ex - goggleR, eyeY - goggleR),
-                                end = Offset(ex + goggleR, eyeY + goggleR)
-                            ),
-                            radius = goggleR + 2.2.dp.toPx(),
-                            center = ec
-                        )
-                        // Glowing cyan glass lens
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFF84FFFF), Color(0xFF00ACC1), Color(0xFF003647)),
-                                center = Offset(ex - goggleR * 0.25f, eyeY - goggleR * 0.25f),
-                                radius = goggleR * 1.15f
-                            ),
-                            radius = goggleR,
-                            center = ec
-                        )
-                        // Expressive tracking pupil (with blink!)
-                        val pCenter = ec + pupilLook
-                        drawOval(
-                            color = Color(0xFF07131B),
-                            topLeft = Offset(pCenter.x - goggleR * 0.34f, pCenter.y - goggleR * 0.36f * eyeOpen),
-                            size = Size(goggleR * 0.68f, (goggleR * 0.72f * eyeOpen).coerceAtLeast(1.5f))
-                        )
-                        // Lens specular highlight dot
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.85f),
-                            radius = goggleR * 0.22f,
-                            center = Offset(ex - goggleR * 0.32f, eyeY - goggleR * 0.34f)
-                        )
-                    }
-
-                    // 5. Cheeky ironic punk smirk
-                    val mouthPath = Path().apply {
-                        moveTo(cx - w * 0.08f, h * 0.565f)
-                        quadraticTo(cx + w * 0.02f, h * 0.61f, cx + w * 0.11f, h * 0.548f)
-                    }
-                    drawPath(
-                        path = mouthPath,
-                        color = Color(0xFF3E1004),
-                        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
-                    )
-
-                    // 6. Articulated 3D Arm + Gloved Hand + Neon Laser Wand pointing EXACTLY along aimAngleRad!
-                    val shoulder = Offset(cx, h * 0.60f)
-                    val dir = Offset(cos(aimAngleRad), sin(aimAngleRad))
-                    val handPos = shoulder + dir * (w * 0.26f)
-                    val wandTip = shoulder + dir * (w * 0.56f)
-
-                    // 3D arm
-                    drawLine(
-                        color = Color(0xFFD84315),
-                        start = shoulder,
-                        end = handPos,
-                        strokeWidth = 6.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    drawLine(
-                        color = Color(0xFFFFAB40),
-                        start = shoulder,
-                        end = handPos,
-                        strokeWidth = 2.6.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    // Cyber glove
-                    drawCircle(
-                        color = Color(0xFF1E293B),
-                        radius = 5.2.dp.toPx(),
-                        center = handPos
-                    )
-                    drawCircle(
-                        color = ShardCyan,
-                        radius = 5.2.dp.toPx(),
-                        center = handPos,
-                        style = Stroke(width = 1.2.dp.toPx())
-                    )
-                    // Wand metallic shaft
-                    drawLine(
-                        color = Color(0xFF263238),
-                        start = handPos,
-                        end = wandTip,
-                        strokeWidth = 4.2.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    drawLine(
-                        color = accent,
-                        start = handPos + dir * (w * 0.06f),
-                        end = wandTip,
-                        strokeWidth = 2.2.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    // Glowing emitter crystal right at the exact wand tip!
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color.White, accent, Color.Transparent),
-                            center = wandTip,
-                            radius = 10.dp.toPx() * laserPulse
-                        ),
-                        radius = 10.dp.toPx() * laserPulse,
-                        center = wandTip
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        radius = 3.2.dp.toPx(),
-                        center = wandTip
-                    )
-
-                    // If no external spotlight overlay is drawing the full laser beam, draw a short attached pointer beam right from wandTip!
-                    if (onWandTipPositioned == null) {
-                        val shortEnd = wandTip + dir * (w * 0.26f)
-                        drawLine(
-                            color = accent.copy(alpha = 0.85f * laserPulse),
-                            start = wandTip,
-                            end = shortEnd,
-                            strokeWidth = 2.6.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
-                }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
 
