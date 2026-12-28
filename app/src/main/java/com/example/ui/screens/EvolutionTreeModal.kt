@@ -68,6 +68,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -143,6 +145,8 @@ fun EvolutionTreeDialog(
     var panX by remember(activeTab) { mutableFloatStateOf(0f) }
     var panY by remember(activeTab) { mutableFloatStateOf(0f) }
     var zoom by remember(activeTab) { mutableFloatStateOf(0.92f) }
+    var buyButtonBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var wandTipRoot by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
 
     val pulse by rememberInfiniteTransition(label = "constellationPulse").animateFloat(
         initialValue = 0.55f,
@@ -566,27 +570,6 @@ fun EvolutionTreeDialog(
                             .align(Alignment.TopStart)
                             .padding(12.dp)
                     )
-
-                    if (tutorialBuyGuide) {
-                        ProfRadiceSpeechCard(
-                            stepBadge = "3/5",
-                            title = "Sborsa quei crediti, su.",
-                            message = "Ogni nodo sblocca quelli vicini: roba buona, mica la solita fuffa. Schiaccia lì in basso e prenditi il primo upgrade.",
-                            accent = BioEmerald,
-                            wandTarget = WandTarget.BUY_DOWN_RIGHT,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                        )
-                        BouncingTutorialArrow(
-                            pointDown = true,
-                            label = "CLICCA QUI!",
-                            accent = BioEmerald,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 10.dp, bottom = 6.dp)
-                        )
-                    }
                 }
 
                 // ==================== BOTTOM NODE INSPECTOR BAR ====================
@@ -660,6 +643,9 @@ fun EvolutionTreeDialog(
                             modifier = Modifier
                                 .height(46.dp)
                                 .width(124.dp)
+                                .onGloballyPositioned { coords ->
+                                    buyButtonBounds = coords.boundsInRoot()
+                                }
                         ) {
                             val txt = when {
                                 maxed -> "MAX"
@@ -677,6 +663,39 @@ fun EvolutionTreeDialog(
                             )
                         }
                     }
+                }
+            }
+
+            // Full-modal Spotlight Cutout + 3D Prof. Radice aiming directly at the glowing Buy button!
+            if (tutorialBuyGuide) {
+                TutorialSpotlightOverlay(
+                    targetRect = buyButtonBounds,
+                    accent = BioEmerald,
+                    wandTipRoot = wandTipRoot,
+                    blockOutsideClicks = true
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 10.dp, end = 10.dp, bottom = 82.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ProfRadiceSpeechCard(
+                        stepBadge = "3/5",
+                        title = "Sborsa quei crediti, su.",
+                        message = "Ogni nodo sblocca quelli vicini: roba buona, mica la solita fuffa. Schiaccia il tasto illuminato qui sotto e prenditi il primo upgrade.",
+                        accent = BioEmerald,
+                        wandTarget = WandTarget.BUY_DOWN_RIGHT,
+                        targetPointRoot = buyButtonBounds?.center,
+                        onWandTipPositioned = { wandTipRoot = it }
+                    )
+                    BouncingTutorialArrow(
+                        pointDown = true,
+                        label = "CLICCA QUI!",
+                        accent = BioEmerald,
+                        modifier = Modifier.padding(end = 10.dp)
+                    )
                 }
             }
         }

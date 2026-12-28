@@ -69,6 +69,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -180,6 +182,20 @@ fun PlanetHudScreen(
     val totalEvoLevels = com.example.data.EvolutionCatalog.evoTreeNodes.sumOf {
         com.example.data.EvolutionCatalog.nodeLevel(uiState.save, it.id)
     }
+    val firstUpgradeCost = remember(uiState.save) {
+        com.example.data.EvolutionCatalog.evoTreeNodes
+            .filter { com.example.data.EvolutionCatalog.isUnlocked(uiState.save, it) }
+            .minOfOrNull { node ->
+                com.example.data.EvolutionCatalog.costForNextLevel(
+                    node,
+                    com.example.data.EvolutionCatalog.nodeLevel(uiState.save, node.id)
+                )
+            } ?: 12.4
+    }
+    var planetCenterRoot by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+    var evoButtonBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var contractsButtonBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var wandTipRoot by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
 
     // Automatic blocking progression through Tutorial Steps 1 -> 2 -> 3 -> 4 (Contracts) -> 5 (Celebrate)
     LaunchedEffect(uiState.save.storedCarrots, uiState.save.cash, totalEvoLevels, tutorialStep) {
@@ -219,6 +235,13 @@ fun PlanetHudScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianVoid)
+            .onGloballyPositioned { coords ->
+                val b = coords.boundsInRoot()
+                planetCenterRoot = androidx.compose.ui.geometry.Offset(
+                    x = b.left + b.width * 0.50f,
+                    y = b.top + b.height * 0.44f
+                )
+            }
     ) {
         // 1. Full-Screen 60 FPS 3D Planet Viewport + 3D Floating Damage Numbers
         PlanetWorldView(
@@ -326,7 +349,11 @@ fun PlanetHudScreen(
                     modifier = Modifier.weight(1f)
                 )
                 val readyContractsCount = uiState.contracts.count { it.isCompleted }
-                Box {
+                Box(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        contractsButtonBounds = coords.boundsInRoot()
+                    }
+                ) {
                     TactileSquareIconButton(
                         icon = Icons.Filled.AutoAwesome,
                         iconTint = if (readyContractsCount > 0) BioEmerald else if (uiState.activeHybrid != null) GoldJackpot else ShardCyan,
@@ -565,6 +592,9 @@ fun PlanetHudScreen(
                     modifier = Modifier
                         .weight(1.35f)
                         .height(56.dp)
+                        .onGloballyPositioned { coords ->
+                            evoButtonBounds = coords.boundsInRoot()
+                        }
                         .clip(evoShape)
                         .background(if (evoAff) Color(0xFF2B1C0E) else Color(0xFF121A2A))
                         .border(
@@ -735,8 +765,30 @@ fun PlanetHudScreen(
             }
         }
 
-        // ==================== INTERACTIVE TUTORIAL (3D PROF. RADICE) ====================
+        // ==================== INTERACTIVE TUTORIAL (3D PROF. RADICE + SPOTLIGHT) ====================
         if (tutorialStep != TutorialStep.NONE && openTreeTab == null && !showLabContractsDialog && uiState.activeLoreChapter == null && !blackHoleRunning) {
+            // 1. Darken the rest of the screen & make the target tab/button glow when an action must be tapped!
+            when (tutorialStep) {
+                TutorialStep.OPEN_EVO_TREE -> {
+                    TutorialSpotlightOverlay(
+                        targetRect = evoButtonBounds,
+                        accent = BioEmerald,
+                        wandTipRoot = wandTipRoot,
+                        blockOutsideClicks = true
+                    )
+                }
+                TutorialStep.EXPLAIN_CONTRACTS -> {
+                    TutorialSpotlightOverlay(
+                        targetRect = contractsButtonBounds,
+                        accent = GoldJackpot,
+                        wandTipRoot = wandTipRoot,
+                        blockOutsideClicks = true
+                    )
+                }
+                else -> Unit
+            }
+
+            // 2. Real-time 3D articulated Prof. Radice pointing mathematically at the exact target!
             when (tutorialStep) {
                 TutorialStep.ROTATE_CAMERA -> {
                     Box(
@@ -749,7 +801,8 @@ fun PlanetHudScreen(
                             title = "Oh, guarda che è rotondo.",
                             message = "Sono il Prof. Radice. Prima di fare danni, appoggia 2 DITA sul pianeta e giralo un po'. No, finché non lo muovi resto qui a fissarti.",
                             accent = ShardCyan,
-                            wandTarget = WandTarget.PLANET_UP
+                            wandTarget = WandTarget.PLANET_UP,
+                            targetPointRoot = planetCenterRoot
                         )
                     }
                 }
@@ -764,7 +817,8 @@ fun PlanetHudScreen(
                             title = "Strappa via quella roba.",
                             message = "Bravo, sai usare due dita. Adesso tieni premuto con 1 DITO su una carota lassù e guarda la barretta crollare finché non salta fuori dal terreno.",
                             accent = BioEmerald,
-                            wandTarget = WandTarget.PLANET_UP
+                            wandTarget = WandTarget.PLANET_UP,
+                            targetPointRoot = planetCenterRoot
                         )
                     }
                 }
@@ -777,9 +831,10 @@ fun PlanetHudScreen(
                         ProfRadiceSpeechCard(
                             stepBadge = "3/5",
                             title = "Serve grana, mica chiacchiere.",
-                            message = "Così ti voglio. Raccogli ancora un po' di carote finché non arrivi a $8 (sei a ${NumberFormatter.formatCash(uiState.save.cash)}), poi ci divertiamo sul serio.",
+                            message = "Così ti voglio. Raccogli ancora un po' di carote finché non arrivi a ${NumberFormatter.formatCash(firstUpgradeCost)} (sei a ${NumberFormatter.formatCash(uiState.save.cash)}), poi ci divertiamo sul serio.",
                             accent = GoldJackpot,
-                            wandTarget = WandTarget.PLANET_UP
+                            wandTarget = WandTarget.PLANET_UP,
+                            targetPointRoot = planetCenterRoot
                         )
                     }
                 }
@@ -787,20 +842,22 @@ fun PlanetHudScreen(
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(start = 10.dp, end = 10.dp, bottom = 72.dp),
+                            .padding(start = 10.dp, end = 10.dp, bottom = 92.dp),
                         horizontalAlignment = Alignment.Start,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         ProfRadiceSpeechCard(
                             stepBadge = "3/5",
                             title = "Finalmente due spicci in tasca.",
-                            message = "Apri l'ALBERO EVOLUZIONE qui sotto. Senza potenziamenti fai il solletico a questo sasso.",
+                            message = "Apri l'ALBERO EVOLUZIONE illuminato qui sotto. Senza potenziamenti fai il solletico a questo sasso.",
                             accent = BioEmerald,
-                            wandTarget = WandTarget.EVO_DOWN_LEFT
+                            wandTarget = WandTarget.EVO_DOWN_LEFT,
+                            targetPointRoot = evoButtonBounds?.center,
+                            onWandTipPositioned = { wandTipRoot = it }
                         )
                         BouncingTutorialArrow(
                             pointDown = true,
-                            label = "APRI L'ALBERO QUI",
+                            label = "TOCCA ALBERO EVOLUZIONE",
                             accent = BioEmerald,
                             modifier = Modifier.padding(start = 24.dp)
                         )
@@ -811,24 +868,24 @@ fun PlanetHudScreen(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .statusBarsPadding()
-                            .padding(top = 106.dp, start = 10.dp, end = 10.dp),
+                            .padding(top = 112.dp, start = 10.dp, end = 10.dp),
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         BouncingTutorialArrow(
                             pointDown = false,
-                            label = "TOCCA CONTRATTI & LAB!",
+                            label = "TOCCA CONTRATTI & LAB",
                             accent = GoldJackpot,
-                            modifier = Modifier.padding(end = 6.dp)
+                            modifier = Modifier.padding(end = 4.dp)
                         )
                         ProfRadiceSpeechCard(
                             stepBadge = "4/5",
                             title = "Lavori sporchi: i Contratti.",
-                            message = "Vedi quel tasto lassù? Lì dentro hai sempre 3 Contratti tosti legati al pianeta attuale (più il mio Lab Ibridi). Chiudili per incassare Crediti, Bit-Shard e Prestigio extra: ogni volta che ne riscuoti uno te ne appioppo uno più cattivo. Aprili e dai un'occhiata!",
+                            message = "Vedi quel tasto illuminato lassù? Lì dentro hai sempre 3 Contratti tosti legati al pianeta attuale (più il mio Lab Ibridi). Chiudili per incassare Crediti, Bit-Shard e Prestigio extra: ogni volta che ne riscuoti uno te ne appioppo uno più cattivo. Toccalo ora!",
                             accent = GoldJackpot,
                             wandTarget = WandTarget.CONTRACTS_UP_RIGHT,
-                            ctaLabel = "APRILI ORA",
-                            onCtaClick = { showLabContractsDialog = true }
+                            targetPointRoot = contractsButtonBounds?.center,
+                            onWandTipPositioned = { wandTipRoot = it }
                         )
                     }
                 }
