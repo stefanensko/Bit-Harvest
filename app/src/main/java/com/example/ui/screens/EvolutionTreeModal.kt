@@ -570,16 +570,17 @@ fun EvolutionTreeDialog(
                     if (tutorialBuyGuide) {
                         ProfRadiceSpeechCard(
                             stepBadge = "PASSO 4/4",
-                            title = "Sblocca il tuo primo Potenziamento!",
-                            message = "Questo è l'Albero di Evoluzione: ogni nodo sblocca i rami vicini. Premi il pulsante qui sotto per potenziare!",
+                            title = "Sborsa quei crediti, su.",
+                            message = "Ogni nodo sblocca quelli vicini: roba buona, mica la solita fuffa. Schiaccia lì in basso e prenditi il primo upgrade.",
                             accent = BioEmerald,
+                            wandTarget = WandTarget.BUY_DOWN_RIGHT,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
                         )
                         BouncingTutorialArrow(
                             pointDown = true,
-                            label = "PREMI QUI PER COMPRARE!",
+                            label = "CLICCA QUI!",
                             accent = BioEmerald,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)

@@ -75,6 +75,10 @@ data class BitHarvestUiState(
     val dailyChallenge: DailyChallengeState = DailyChallengeState(),
     val overdriveRemainingSec: Float = 0f,
     val planetExplosionSec: Float = 0f,
+    val activeOrbitalEvent: com.example.data.ActiveOrbitalEvent? = null,
+    val activeHybrid: com.example.data.CarrotHybridRecipe? = null,
+    val contracts: List<com.example.data.PlanetContract> = emptyList(),
+    val prestigeCameoCount: Long = 0L,
     val bannerMessage: String? = null
 ) {
     val isOverdriveActive: Boolean get() = overdriveRemainingSec > 0.05f
@@ -171,6 +175,9 @@ class BitHarvestViewModel(
     private var completedGridVersionCounter = 1L
     private var popupIdCounter = 1L
     private var planetImplosionFiredGenId = -1L
+    private var nextOrbitalEventInSec = 78f
+    private var ionStormStrikeAccumSec = 0f
+    private var contractsClaimedOnPlanet = 0
     private var sectorEventIdCounter = 1L
     private var meteorIdCounter = 1L
 
@@ -786,9 +793,43 @@ class BitHarvestViewModel(
             val treeStats = com.example.data.EvolutionCatalog.computeStats(save)
             var overdriveSec = (current.overdriveRemainingSec - dt).coerceAtLeast(0f)
             var explosionSec = (current.planetExplosionSec - dt).coerceAtLeast(0f)
+
+            // 5 Random High-Impact Orbital Events (~every 85-130s on campaign planets)
+            var orbitalEvent = current.activeOrbitalEvent
+            if (orbitalEvent != null) {
+                val rem = orbitalEvent.remainingSec - dt
+                orbitalEvent = if (rem <= 0f) null else orbitalEvent.copy(remainingSec = rem)
+            } else if (!daily.active && current.bossState?.active != true && current.planetClearedFraction < 0.98f) {
+                nextOrbitalEventInSec -= dt
+                if (nextOrbitalEventInSec <= 0f) {
+                    val chosen = com.example.data.OrbitalEventType.entries[Random.nextInt(com.example.data.OrbitalEventType.entries.size)]
+                    orbitalEvent = com.example.data.ActiveOrbitalEvent(chosen, chosen.durationSec, chosen.durationSec)
+                    nextOrbitalEventInSec = 95f + Random.nextFloat() * 45f
+                    banner = "🌠 EVENTO ORBITALE: ${chosen.title}! ${chosen.description}"
+                    tickSfx = GameSfx.POWER_PRISM
+                    triggerRareHaptic = true
+                    forceUiPublish = true
+                }
+            }
+            val evType = orbitalEvent?.type
+            val hybrid = current.activeHybrid
+
+            // Contract progress delta counters for this tick
+            var tickSpecialKills = 0
+            var tickChains = 0
+            var tickSectorsDone = 0
+            var tickOverdrives = 0
+
             val overdriveMult = if (overdriveSec > 0.05f) com.example.data.EvolutionCatalog.overdriveMultiplier(save) else 1.0
-            val aoeFuryMult = treeStats.aoeFuryMult
-            val maxChainDepth = treeStats.maxChainDepth
+            val hybridAoeMult = when (hybrid) {
+                com.example.data.CarrotHybridRecipe.PLASMA_SINGULARITY -> 1.40
+                com.example.data.CarrotHybridRecipe.VOLCANIC_STORM -> 1.30
+                else -> 1.0
+            }
+            val eventAoeMult = if (evType == com.example.data.OrbitalEventType.QUANTUM_ECLIPSE) 1.50 else 1.0
+            val aoeFuryMult = treeStats.aoeFuryMult * hybridAoeMult * eventAoeMult
+            val maxChainDepth = treeStats.maxChainDepth +
+                (if (hybrid == com.example.data.CarrotHybridRecipe.STELLAR_FISSION) 1 else 0)
             val chainDmgBonus = com.example.data.EvolutionCatalog.chainDamageBonus(save)
             val anomalyMastery = treeStats.anomalyMasteryMult
 
@@ -798,19 +839,26 @@ class BitHarvestViewModel(
             val magnetCashMult = if (skills.isMagnetActive) GameCatalog.magnetCashMult(magnetLvl) else 1.0
             val medalCashMult = com.example.data.MedalsCatalog.totalCashMultiplier(save)
             val dailyChampCashBuff = if (GameCatalog.isDailyChampionBuffActive(save)) 1.25 else 1.0
+            val eventCashMult = when (evType) {
+                com.example.data.OrbitalEventType.QUANTUM_ECLIPSE -> 2.0
+                com.example.data.OrbitalEventType.ZERO_GRAVITY -> 1.60
+                else -> 1.0
+            }
+            val eventDmgMult = if (evType == com.example.data.OrbitalEventType.CORE_FURY) 1.40 else 1.0
             val valuePerCarrot = PlanetWorldGenerator.carrotCashValue(save, planet, relicBonusSum, surgeMult) *
                 treeStats.valueMult *
-                medalCashMult * dailyChampCashBuff *
+                medalCashMult * dailyChampCashBuff * eventCashMult *
                 codexMult * (1.0 + (combo.multiplier - 1.0) * 0.65) * midasCashMult * magnetCashMult *
                 anomaly.carrotValueMult * anomalyMastery * overdriveMult
             val cellBonusMult = GameCatalog.sectorBonusMultiplier(save.upgradeLevel(GameCatalog.UP_SECTOR_BONUS)) + treeStats.sectorBonusAdd
-            val baseDamage = GameCatalog.effectiveGlobalDamage(save, relicBonusSum) * codexMult * combo.multiplier * overdriveMult
+            val baseDamage = GameCatalog.effectiveGlobalDamage(save, relicBonusSum) * codexMult * combo.multiplier * overdriveMult * eventDmgMult
             val manualLaserDamage = baseDamage *
                 (if (doctrine == ExpeditionDoctrine.SWARM) 0.80 else 1.0) *
                 (if (dailyActiveRule == DailyChallengeRule.PRECISION_CRIT) 1.40 else 1.0)
             val critChance = (GameCatalog.critChance(save.upgradeLevel(GameCatalog.UP_CRIT)) +
                 treeStats.critChanceAdd +
                 com.example.data.MedalsCatalog.totalCritBonus(save) +
+                (if (evType == com.example.data.OrbitalEventType.ION_STORM) 0.25f else 0f) +
                 anomaly.bonusCritChance +
                 (if (doctrine == ExpeditionDoctrine.MIDAS) 0.25f else 0f) +
                 (if (dailyActiveRule == DailyChallengeRule.PRECISION_CRIT) 0.50f else 0f)).coerceAtMost(0.95f)
@@ -828,8 +876,9 @@ class BitHarvestViewModel(
             val doctrineFleetSpeed = if (doctrine == ExpeditionDoctrine.SWARM) 2.0 else 1.0
             val dailyFleetSpeed = if (dailyActiveRule == DailyChallengeRule.SWARM_TURBO) 2.5 else 1.0
             val overclockSpeedMult = if (skills.isOverclockActive) GameCatalog.overclockSpeedMult(overclockLvl) else 1.0
+            val zeroGravSpeed = if (evType == com.example.data.OrbitalEventType.ZERO_GRAVITY) 1.80 else 1.0
             val workerSpeed = GameCatalog.workerSpeedMultiplier(save.upgradeLevel(GameCatalog.UP_SPEED)) *
-                treeStats.fleetSpeedMult *
+                treeStats.fleetSpeedMult * zeroGravSpeed *
                 (1.0 + save.upgradeLevel(GameCatalog.PT_SWARM_DRIVE) * 0.18) *
                 anomaly.roverSpeedMult *
                 doctrineFleetSpeed * dailyFleetSpeed * overclockSpeedMult
@@ -1058,12 +1107,21 @@ class BitHarvestViewModel(
                         )
                     }
 
+                    if (c.tier != CarrotTier.CLASSIC) {
+                        tickSpecialKills++
+                        if (hybrid == com.example.data.CarrotHybridRecipe.GOLDEN_RAIN) {
+                            earnedCash += valuePerCarrot * c.tier.valueMultiplier * 0.40
+                        }
+                    }
+
                     // Build Chain Fever Combo & Hyper-Overdrive at 100% heat!
                     if (isPlayerLaser) {
                         comboIdleSec = 0f
                         val wasFever = combo.isFever
                         val streakStep = if (c.tier == CarrotTier.TWIN) 2 else 1
                         val nextStreak = (combo.streakCount + streakStep).coerceAtMost(999)
+                        val eventFeverMult = if (evType == com.example.data.OrbitalEventType.CORE_FURY) 3.0f else 1.0f
+                        val hybridFeverMult = if (hybrid == com.example.data.CarrotHybridRecipe.GOLDEN_RAIN) 1.25f else 1.0f
                         val heatGain = when (c.tier) {
                             CarrotTier.SUPERNOVA -> 0.45f
                             CarrotTier.ROYAL_GOLD -> 0.35f
@@ -1073,7 +1131,7 @@ class BitHarvestViewModel(
                             CarrotTier.VOID, CarrotTier.PLASMA -> 0.10f
                             CarrotTier.TWIN -> 0.075f
                             else -> 0.052f
-                        } * anomaly.feverChargeMult
+                        } * anomaly.feverChargeMult * eventFeverMult * hybridFeverMult
                         val nextHeat = (combo.heat + heatGain).coerceIn(0f, 1f)
                         val nowFever = nextHeat >= 0.72f
                         val nextMult = 1.0 + nextHeat * 1.15 + (if (nowFever) 0.25 else 0.0)
@@ -1084,6 +1142,7 @@ class BitHarvestViewModel(
                             isFever = nowFever
                         )
                         if (nextHeat >= 0.999f && overdriveSec <= 0.05f) {
+                            tickOverdrives++
                             overdriveSec = com.example.data.EvolutionCatalog.overdriveDurationSec(save)
                             val odMult = com.example.data.EvolutionCatalog.overdriveMultiplier(save)
                             addShockwave(c.nx, c.ny, c.nz, c.surfaceR, maxRadius = 0.50f, r = 1.0f, g = 0.85f, b = 0.20f)
@@ -1098,9 +1157,10 @@ class BitHarvestViewModel(
                         }
                     }
 
-                    // Bonus Bit-Shard drop chance from MUT_SHARD_LUCK mutation on any special carrot!
+                    // Bonus Bit-Shard drop chance from MUT_SHARD_LUCK & STELLAR_FISSION hybrid on any special carrot!
                     if (c.tier != CarrotTier.CLASSIC && c.tier != CarrotTier.TWIN) {
-                        val shardLuck = com.example.data.EvolutionCatalog.extraShardChance(save)
+                        val hybridShardBonus = if (hybrid == com.example.data.CarrotHybridRecipe.STELLAR_FISSION) 0.20f else 0f
+                        val shardLuck = (com.example.data.EvolutionCatalog.extraShardChance(save) + hybridShardBonus).coerceAtMost(0.95f)
                         if (shardLuck > 0f && Random.nextFloat() < shardLuck) {
                             save = save.copy(storedBitShards = save.storedBitShards + 1.0)
                             if (isPlayerLaser) {
@@ -1115,6 +1175,7 @@ class BitHarvestViewModel(
                     val allowNextChain = nextChainDepth <= maxChainDepth
                     if (canTriggerChain && c.tier != CarrotTier.CLASSIC) {
                         if (chainDepth > 0) {
+                            tickChains++
                             addPopup(c.nx, c.ny, c.nz, 0.0, isCrit = true, isBoss = false, customText = "CATENA ×${chainDepth + 1}!")
                         }
                         if (isPlayerLaser || chainDepth > 0) {
@@ -1262,26 +1323,31 @@ class BitHarvestViewModel(
                             }
                             CarrotTier.MAGMA -> {
                                 // Vulcanica: Eruzione Vulcanica — fiery shockwave + molten burns on 7 nearby carrots!
-                                addShockwave(c.nx, c.ny, c.nz, c.surfaceR, maxRadius = 0.31f, r = 1.0f, g = 0.36f, b = 0.08f)
+                                val isVolcanicStorm = workingState.activeHybrid == com.example.data.CarrotHybridRecipe.VOLCANIC_STORM
+                                addShockwave(c.nx, c.ny, c.nz, c.surfaceR, maxRadius = if (isVolcanicStorm) 0.38f else 0.31f, r = 1.0f, g = 0.36f, b = 0.08f)
                                 var burned = 0
-                                val magmaDmg = maxOf(baseDamage * 1.55, c.maxHp * 0.35)
+                                val magmaDmg = maxOf(baseDamage * 1.55, c.maxHp * 0.35) * if (isVolcanicStorm) 1.30 else 1.0
                                 forEachNearbyAlive(c, radiusRadLocal = 0.36f, maxTargets = 7) { nb ->
                                     burned++
                                     damageCluster(nb, magmaDmg, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.04f, 1.0f, 0.38f, 0.10f, 3)
+                                    if (isVolcanicStorm && burned <= 3) {
+                                        addLightningArc(c.nx, c.ny, c.nz, c.surfaceR + 0.03f, nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.03f, 0.40f, 0.92f, 1.0f)
+                                    }
                                 }
                                 if (burned > 0 && isPlayerLaser) {
-                                    addPopup(c.nx, c.ny, c.nz, 0.0, isCrit = true, isBoss = false, customText = "MAGMA ×$burned!")
+                                    addPopup(c.nx, c.ny, c.nz, 0.0, isCrit = true, isBoss = false, customText = if (isVolcanicStorm) "TEMPESTA MAGMA ×$burned!" else "MAGMA ×$burned!")
                                     tickSfx = GameSfx.CRIT_HIT
                                 }
                             }
                             CarrotTier.BIO_SPORE -> {
                                 // Bio-Tossica: Nube di Spore — corrodes 32% max HP off 8 nearby carrots!
+                                val sporeMult = if (workingState.activeHybrid == com.example.data.CarrotHybridRecipe.CORROSIVE_FROST) 1.25 else 1.0
                                 addShockwave(c.nx, c.ny, c.nz, c.surfaceR, maxRadius = 0.35f, r = 0.56f, g = 1.0f, b = 0.20f)
                                 var corroded = 0
                                 forEachNearbyAlive(c, radiusRadLocal = 0.40f, maxTargets = 8) { nb ->
                                     corroded++
-                                    damageCluster(nb, nb.maxHp * 0.32, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
+                                    damageCluster(nb, nb.maxHp * 0.32 * sporeMult, isPlayerLaser = false, allowPopup = false, triggerAbility = allowNextChain, chainDepth = nextChainDepth)
                                     addSparksAt(nb.nx, nb.ny, nb.nz, nb.surfaceR + 0.035f, 0.62f, 1.0f, 0.24f, 2)
                                 }
                                 if (corroded > 0 && isPlayerLaser) {
@@ -1377,6 +1443,7 @@ class BitHarvestViewModel(
                         completedCellFlags[cellIdx] = 0xFF.toByte()
                         gridFlagsChanged = true
                         completedCount++
+                        tickSectorsDone++
                         forceUiPublish = true
 
                         val cellCarrots = cellTotalWeight[cellIdx] * carrotsPerWeightUnit
@@ -2101,6 +2168,41 @@ class BitHarvestViewModel(
         if (tickSfx != null) emitSfx(tickSfx!!)
         if (triggerRareHaptic) emitHaptic(strong = true)
 
+        // ION_STORM orbital event: automatic lightning bolts strike random alive carrots every 1.15s!
+        if (evType == com.example.data.OrbitalEventType.ION_STORM && totalAliveClusters > 0) {
+            ionStormStrikeAccumSec += dt
+            if (ionStormStrikeAccumSec >= 1.15f) {
+                ionStormStrikeAccumSec = 0f
+                val target = clusters.firstOrNull { it.alive && Random.nextFloat() < 0.08f } ?: clusters.firstOrNull { it.alive }
+                if (target != null) {
+                    addShockwave(target.nx, target.ny, target.nz, target.surfaceR, maxRadius = 0.28f, r = 0.24f, g = 0.90f, b = 1.0f)
+                    addSparksAt(target.nx, target.ny, target.nz, target.surfaceR + 0.05f, 0.30f, 0.95f, 1.0f, 6)
+                    damageCluster(target, baseDamage * 3.5, isPlayerLaser = false, allowPopup = true, triggerAbility = true)
+                    tickSfx = GameSfx.POWER_LIGHTNING
+                }
+            }
+        }
+
+        // Keep 3 challenging Contracts always active for the current planet & update progress live!
+        val currentContracts = if (current.contracts.isEmpty() || current.contracts.first().planetIndex != planet.index) {
+            contractsClaimedOnPlanet = 0
+            com.example.data.ContractFactory.generateSetForPlanet(planet, 0)
+        } else {
+            current.contracts
+        }
+        val updatedContracts = if (!daily.active && (harvestedCarrots > 0.0 || tickSpecialKills > 0 || tickChains > 0 || tickSectorsDone > 0 || tickOverdrives > 0)) {
+            currentContracts.map { c ->
+                val add = when (c.kind) {
+                    com.example.data.ContractKind.HARVEST_CARROTS -> harvestedCarrots
+                    com.example.data.ContractKind.SPECIAL_CARROTS -> tickSpecialKills.toDouble()
+                    com.example.data.ContractKind.COMPLETE_SECTORS -> tickSectorsDone.toDouble()
+                    com.example.data.ContractKind.CHAIN_DETONATIONS -> tickChains.toDouble()
+                    com.example.data.ContractKind.TRIGGER_OVERDRIVE -> tickOverdrives.toDouble()
+                }
+                if (add > 0.0) c.copy(progress = (c.progress + add).coerceAtMost(c.target)) else c
+            }
+        } else currentContracts
+
         // Update authoritative workingState every tick, calmly throttle Compose HUD to ~10-16Hz
         uiPublishAccumSec += dt
         val popupThrottle = if (popups.isNotEmpty() || current.damagePopups.isNotEmpty()) 0.060f else 0.100f
@@ -2130,6 +2232,8 @@ class BitHarvestViewModel(
                 dailyChallenge = nextDaily,
                 overdriveRemainingSec = overdriveSec,
                 planetExplosionSec = explosionSec,
+                activeOrbitalEvent = orbitalEvent,
+                contracts = updatedContracts,
                 bannerMessage = banner
             )
         }
@@ -2332,6 +2436,8 @@ class BitHarvestViewModel(
             pushRenderSnapshot(nextSnap)
 
             val arrivalLore = LoreCatalog.chapterForPlanetArrival(nextIdx)
+            contractsClaimedOnPlanet = 0
+            val nextContracts = com.example.data.ContractFactory.generateSetForPlanet(nextPlanet, tierBoost = 0)
             state.copy(
                 save = updatedSave,
                 currentPlanet = nextPlanet,
@@ -2343,6 +2449,9 @@ class BitHarvestViewModel(
                 playableCellsCount = gridInit.playableCount,
                 sectorCompletionEvent = null,
                 goldenMeteor = null,
+                activeOrbitalEvent = null,
+                activeHybrid = null,
+                contracts = nextContracts,
                 comboFever = ComboFeverState(),
                 bossState = null,
                 inspectedTarget = null,
@@ -2460,10 +2569,15 @@ class BitHarvestViewModel(
             pushRenderSnapshot(nextSnap)
 
             hasUnsavedChanges = true
+            contractsClaimedOnPlanet = 0
             state.copy(
                 save = nextSave,
                 currentPlanet = firstPlanet,
                 planetClearedFraction = 0f,
+                activeHybrid = null,
+                contracts = emptyList(),
+                activeOrbitalEvent = null,
+                prestigeCameoCount = nextPrestigeCount,
                 activeCellIndex = gridInit.activeCell,
                 activeCellCode = gridInit.activeCellCode,
                 activeCellClearedFraction = gridInit.activeCellFrac,
@@ -2598,6 +2712,82 @@ class BitHarvestViewModel(
             emitHaptic(strong = true)
             persistNow(forceCreate = !remoteDocumentExists)
         }
+    }
+
+    /** Prof. Radice's Hybrid Lab: fuse 2 discovered Codex species with Bit-Shards for a planet-wide hybrid effect. */
+    fun activateHybrid(recipe: com.example.data.CarrotHybridRecipe) {
+        var fused = false
+        mutateState { state ->
+            if (!state.isInitialized) return@mutateState state
+            if (state.activeHybrid == recipe) return@mutateState state
+            if (!recipe.isUnlockedInCodex(state.save)) {
+                return@mutateState state.copy(
+                    bannerMessage = "Scopri prima ${recipe.ingredientA.label} e ${recipe.ingredientB.label} nel Codex!"
+                )
+            }
+            val currentShards = state.save.storedBitShards.toLong()
+            if (currentShards < recipe.shardCost) {
+                return@mutateState state.copy(
+                    bannerMessage = "Servono ${recipe.shardCost} 💎 Bit-Shard per fondere ${recipe.title}!"
+                )
+            }
+            fused = true
+            hasUnsavedChanges = true
+            val updatedSave = state.save.copy(
+                storedBitShards = (state.save.storedBitShards - recipe.shardCost.toDouble()).coerceAtLeast(0.0)
+            )
+            state.copy(
+                save = updatedSave,
+                activeHybrid = recipe,
+                bannerMessage = "🧬 IBRIDO ATTIVO SU ${state.currentPlanet.name.uppercase()}: ${recipe.title}!"
+            )
+        }
+        if (fused) {
+            emitSfx(GameSfx.POWER_PRISM)
+            emitHaptic(strong = true)
+            persistNow(forceCreate = !remoteDocumentExists)
+        }
+    }
+
+    /** Claim a completed Planet Contract and immediately spawn a tougher replacement on the same planet. */
+    fun claimContract(contractId: Long) {
+        var claimed = false
+        mutateState { state ->
+            if (!state.isInitialized) return@mutateState state
+            val target = state.contracts.firstOrNull { it.id == contractId && it.isCompleted }
+                ?: return@mutateState state
+            claimed = true
+            contractsClaimedOnPlanet++
+            hasUnsavedChanges = true
+            val updatedSave = state.save.copy(
+                cash = state.save.cash + target.rewardCash,
+                lifetimeEarnings = state.save.lifetimeEarnings + target.rewardCash,
+                totalEarningsAllTime = state.save.totalEarningsAllTime + target.rewardCash,
+                storedBitShards = state.save.storedBitShards + target.rewardShards.toDouble(),
+                quantumCores = state.save.quantumCores + target.rewardPrestige
+            )
+            val remaining = state.contracts.filterNot { it.id == contractId }
+            val replacement = com.example.data.ContractFactory.generateNextForPlanet(
+                planet = state.currentPlanet,
+                existingKinds = remaining.map { it.kind }.toSet(),
+                tierBoost = contractsClaimedOnPlanet
+            )
+            state.copy(
+                save = updatedSave,
+                contracts = remaining + replacement,
+                bannerMessage = "📜 CONTRATTO RISCOSSO! +${NumberFormatter.formatCash(target.rewardCash)} • +${target.rewardShards} 💎 • +${target.rewardPrestige} ⚡"
+            )
+        }
+        if (claimed) {
+            emitSfx(GameSfx.BOSS_VICTORY)
+            emitHaptic(strong = true)
+            persistNow(forceCreate = !remoteDocumentExists)
+        }
+    }
+
+    /** Dismisses Prof. Radice's ironic post-Prestige cameo. */
+    fun dismissPrestigeCameo() {
+        mutateState { it.copy(prestigeCameoCount = 0L) }
     }
 
     /** Activates one of the 3 unlockable & upgradeable tactical skills: Orbital Pulse, Swarm Overclock, or Solar Magnet! */

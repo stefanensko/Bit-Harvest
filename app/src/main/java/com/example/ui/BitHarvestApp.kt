@@ -341,6 +341,9 @@ private fun BitHarvestMainShell(
                         onOpenSettings = { showSettingsModal = true },
                         onOpenTrophies = { showTrophiesModal = true },
                         onOpenPrestige = { showPrestigeModal = true },
+                        onActivateHybrid = viewModel::activateHybrid,
+                        onClaimContract = viewModel::claimContract,
+                        onDismissPrestigeCameo = viewModel::dismissPrestigeCameo,
                         onBackToStart = {
                             if (uiState.dailyChallenge.active) {
                                 viewModel.exitDailyChallenge(timedOut = false)

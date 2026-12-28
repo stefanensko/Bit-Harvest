@@ -147,9 +147,23 @@ fun PlanetHudScreen(
     onOpenSettings: () -> Unit,
     onOpenTrophies: () -> Unit,
     onOpenPrestige: () -> Unit,
+    onActivateHybrid: (com.example.data.CarrotHybridRecipe) -> Unit = {},
+    onClaimContract: (Long) -> Unit = {},
+    onDismissPrestigeCameo: () -> Unit = {},
     onBackToStart: () -> Unit
 ) {
     var openTreeTab by remember { mutableStateOf<com.example.data.SkillTreeTab?>(null) }
+    var showLabContractsDialog by remember { mutableStateOf(false) }
+    var blackHoleRunning by remember { mutableStateOf(false) }
+    val blackHoleProgress = remember { Animatable(0f) }
+    LaunchedEffect(blackHoleRunning) {
+        if (blackHoleRunning) {
+            blackHoleProgress.snapTo(0f)
+            blackHoleProgress.animateTo(1f, animationSpec = tween(2200))
+            onExecutePrestige()
+            blackHoleRunning = false
+        }
+    }
     val hudContext = androidx.compose.ui.platform.LocalContext.current
     var tutorialStep by remember {
         mutableStateOf(
@@ -297,7 +311,7 @@ fun PlanetHudScreen(
                 }
             }
 
-            // Row 2: Slim Orbital Planet & Active Grid Cell Telemetry Bar (+ compact Home button)
+            // Row 2: Slim Orbital Planet & Active Grid Cell Telemetry Bar (+ compact Home & Lab/Contracts buttons)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -314,6 +328,26 @@ fun PlanetHudScreen(
                     uiState = uiState,
                     modifier = Modifier.weight(1f)
                 )
+                val readyContractsCount = uiState.contracts.count { it.isCompleted }
+                Box {
+                    TactileSquareIconButton(
+                        icon = Icons.Filled.AutoAwesome,
+                        iconTint = if (readyContractsCount > 0) BioEmerald else if (uiState.activeHybrid != null) GoldJackpot else ShardCyan,
+                        contentDescription = "Contratti e Lab Ibridi",
+                        testTag = "hud_lab_contracts_button",
+                        onClick = { showLabContractsDialog = true }
+                    )
+                    if (readyContractsCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(BioEmerald)
+                                .border(1.2.dp, Color(0xFF06110B), CircleShape)
+                        )
+                    }
+                }
             }
 
             // Live Daily Planet Challenge Countdown Banner (when active)
@@ -327,9 +361,37 @@ fun PlanetHudScreen(
 
             // Single-Slot Priority Contextual Status Bar (max ONE pill at a time — keeps the 3D planet 85%+ clear!)
             val activeBoss = uiState.bossState?.takeIf { it.active && !it.defeated }
+            val activeEvent = uiState.activeOrbitalEvent
             when {
                 activeBoss != null -> {
                     BossBattlePlaque(boss = activeBoss)
+                }
+                activeEvent != null -> {
+                    val eventAccent = Color(activeEvent.type.accentHex)
+                    Box(modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        TactileGamePlaque(
+                            cornerRadius = 50.dp,
+                            topColor = Color(0xFF1A102B),
+                            bottomColor = Color(0xFF0D0817),
+                            accentRim = eventAccent
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Filled.Bolt, contentDescription = null, tint = eventAccent, modifier = Modifier.size(15.dp))
+                                Text(
+                                    text = "${activeEvent.type.title} (${activeEvent.type.badge}) • ${activeEvent.remainingSec.toInt()}s",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = eventAccent,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
                 uiState.isOverdriveActive -> {
                     Box(modifier = Modifier.align(Alignment.CenterHorizontally)) {
@@ -676,20 +738,21 @@ fun PlanetHudScreen(
             }
         }
 
-        // ==================== INTERACTIVE PLANET 1 TUTORIAL (PROF. RADICE) ====================
-        if (tutorialStep != TutorialStep.NONE && openTreeTab == null && uiState.activeLoreChapter == null) {
+        // ==================== INTERACTIVE PLANET 1 TUTORIAL (3D PROF. RADICE) ====================
+        if (tutorialStep != TutorialStep.NONE && openTreeTab == null && uiState.activeLoreChapter == null && !blackHoleRunning) {
             when (tutorialStep) {
                 TutorialStep.ROTATE_CAMERA -> {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(horizontal = 12.dp, vertical = 148.dp)
+                            .padding(horizontal = 10.dp, vertical = 142.dp)
                     ) {
                         ProfRadiceSpeechCard(
-                            stepBadge = "PASSO 1/4",
-                            title = "Esplora il Pianeta in 3D!",
-                            message = "Ehi recluta! Sono il Prof. Radice! Metti 2 DITA sul pianeta e trascina per ruotare la telecamera. Finché non lo fai non partiamo!",
-                            accent = ShardCyan
+                            stepBadge = "1/4",
+                            title = "Oh, guarda che è rotondo.",
+                            message = "Sono il Prof. Radice. Prima di fare danni, appoggia 2 DITA sul pianeta e giralo un po'. No, finché non lo muovi resto qui a fissarti.",
+                            accent = ShardCyan,
+                            wandTarget = WandTarget.PLANET_UP
                         )
                     }
                 }
@@ -697,13 +760,14 @@ fun PlanetHudScreen(
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(horizontal = 12.dp, vertical = 148.dp)
+                            .padding(horizontal = 10.dp, vertical = 142.dp)
                     ) {
                         ProfRadiceSpeechCard(
-                            stepBadge = "PASSO 2/4",
-                            title = "Estirpa la prima Carota!",
-                            message = "Perfetto! Ora tieni premuto con 1 DITO sopra una carota: guarda la barretta scendere finché non la strappi dal terreno!",
-                            accent = BioEmerald
+                            stepBadge = "2/4",
+                            title = "Strappa via quella roba.",
+                            message = "Bravo, sai usare due dita. Adesso tieni premuto con 1 DITO su una carota lassù e guarda la barretta crollare finché non salta fuori dal terreno.",
+                            accent = BioEmerald,
+                            wandTarget = WandTarget.PLANET_UP
                         )
                     }
                 }
@@ -711,13 +775,14 @@ fun PlanetHudScreen(
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(horizontal = 12.dp, vertical = 148.dp)
+                            .padding(horizontal = 10.dp, vertical = 142.dp)
                     ) {
                         ProfRadiceSpeechCard(
-                            stepBadge = "PASSO 3/4",
-                            title = "Raccogli Crediti per l'Albero!",
-                            message = "Ottimo colpo! Estirpa ancora qualche carota finché non raggiungi $8 (ora hai ${NumberFormatter.formatCash(uiState.save.cash)}) per il tuo primo potenziamento!",
-                            accent = GoldJackpot
+                            stepBadge = "3/4",
+                            title = "Serve grana, mica chiacchiere.",
+                            message = "Così ti voglio. Raccogli ancora un po' di carote finché non arrivi a $8 (sei a ${NumberFormatter.formatCash(uiState.save.cash)}), poi ci divertiamo sul serio.",
+                            accent = GoldJackpot,
+                            wandTarget = WandTarget.PLANET_UP
                         )
                     }
                 }
@@ -725,19 +790,20 @@ fun PlanetHudScreen(
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(start = 12.dp, end = 12.dp, bottom = 74.dp),
+                            .padding(start = 10.dp, end = 10.dp, bottom = 72.dp),
                         horizontalAlignment = Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         ProfRadiceSpeechCard(
-                            stepBadge = "PASSO 4/4",
-                            title = "Tempo di Evolvere!",
-                            message = "Hai abbastanza crediti! Tocca ALBERO EVOLUZIONE qui sotto per sbloccare il tuo primo nodo di potenza!",
-                            accent = BioEmerald
+                            stepBadge = "4/4",
+                            title = "Finalmente due spicci in tasca.",
+                            message = "Apri l'ALBERO EVOLUZIONE qui sotto. Senza potenziamenti fai il solletico a questo sasso.",
+                            accent = BioEmerald,
+                            wandTarget = WandTarget.EVO_DOWN_LEFT
                         )
                         BouncingTutorialArrow(
                             pointDown = true,
-                            label = "TOCCA ALBERO EVOLUZIONE!",
+                            label = "APRI L'ALBERO QUI",
                             accent = BioEmerald,
                             modifier = Modifier.padding(start = 24.dp)
                         )
@@ -747,14 +813,15 @@ fun PlanetHudScreen(
                     Box(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(horizontal = 16.dp)
+                            .padding(horizontal = 14.dp)
                     ) {
                         ProfRadiceSpeechCard(
-                            stepBadge = "COMPLETATO!",
-                            title = "Sei pronto al comando!",
-                            message = "Fantastico! Continua a scalare l'Albero Evoluzione, completa ogni spicchio al 100% e fai esplodere il pianeta per saltare nel prossimo mondo!",
+                            stepBadge = "FATTO",
+                            title = "Ok, te la cavi. Più o meno.",
+                            message = "Ora spacca ogni spicchio al 100%, fai saltare in aria il pianeta e passa al prossimo. Quando poi farai il Prestigio... beh, ci rivediamo. Non rompere nulla.",
                             accent = GoldJackpot,
-                            ctaLabel = "INIZIAMO!",
+                            wandTarget = WandTarget.CENTER,
+                            ctaLabel = "SPARIAMO!",
                             onCtaClick = {
                                 TutorialPrefs.markCompleted(hudContext)
                                 tutorialStep = TutorialStep.NONE
@@ -774,8 +841,8 @@ fun PlanetHudScreen(
                 onPurchaseNode = onPurchaseUpgrade,
                 onSetBuyQuantity = onSetBuyQuantity,
                 onExecutePrestige = {
-                    onExecutePrestige()
                     openTreeTab = null
+                    blackHoleRunning = true
                 },
                 onDismiss = {
                     openTreeTab = null
@@ -783,6 +850,26 @@ fun PlanetHudScreen(
                         tutorialStep = TutorialStep.OPEN_EVO_TREE
                     }
                 }
+            )
+        }
+
+        if (showLabContractsDialog) {
+            LabAndContractsDialog(
+                uiState = uiState,
+                onClaimContract = onClaimContract,
+                onActivateHybrid = onActivateHybrid,
+                onDismiss = { showLabContractsDialog = false }
+            )
+        }
+
+        if (blackHoleRunning) {
+            BlackHolePrestigeOverlay(progress = blackHoleProgress.value)
+        }
+
+        if (uiState.prestigeCameoCount > 0L && !blackHoleRunning) {
+            ProfRadicePrestigeCameoOverlay(
+                prestigeCount = uiState.prestigeCameoCount,
+                onDismiss = onDismissPrestigeCameo
             )
         }
     }
