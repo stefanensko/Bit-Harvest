@@ -1,0 +1,171 @@
+{
+  "entities": {
+    "PlayerSave": {
+      "title": "PlayerSave",
+      "description": "Durable cloud save state for a BitHarvest player, including currency, silo inventory, upgrade levels, biome tier, and Hard Fork prestige stats.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching document ID"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name"
+        },
+        "cash": {
+          "type": "number",
+          "description": "Current liquid cash earned by selling harvested resources"
+        },
+        "lifetimeEarnings": {
+          "type": "number",
+          "description": "Total cash earned in the current epoch used for Hard Fork calculation"
+        },
+        "totalEarningsAllTime": {
+          "type": "number",
+          "description": "Cumulative cash earned across all epochs"
+        },
+        "storedCarrots": {
+          "type": "number",
+          "description": "Bio-carrots currently stored in the silo awaiting sale"
+        },
+        "storedCrystalRoots": {
+          "type": "number",
+          "description": "Crystal tubers currently stored in the silo awaiting sale"
+        },
+        "storedBitShards": {
+          "type": "number",
+          "description": "Unearthed lost Bit-Shards currently stored in the cold vault"
+        },
+        "totalHarvested": {
+          "type": "number",
+          "description": "Total resource units harvested across gameplay"
+        },
+        "quantumCores": {
+          "type": "integer",
+          "description": "Permanent prestige currency earned from Hard Fork resets"
+        },
+        "hardForkCount": {
+          "type": "integer",
+          "description": "Number of Hard Fork prestige ascensions performed"
+        },
+        "currentBiomeTier": {
+          "type": "integer",
+          "description": "Active field biome tier index (0 to 3)"
+        },
+        "bestCombo": {
+          "type": "integer",
+          "description": "Highest continuous harvest combo streak achieved"
+        },
+        "discoveredRelicsCount": {
+          "type": "integer",
+          "description": "Total number of lost seed relics discovered"
+        },
+        "autoSellEnabled": {
+          "type": "boolean",
+          "description": "Whether the Auto-Broker sells automatically on market surges"
+        },
+        "upgrades": {
+          "type": "object",
+          "description": "Map of equipment and upgrade IDs to integer levels"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() at creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "cash",
+        "lifetimeEarnings",
+        "totalEarningsAllTime",
+        "storedCarrots",
+        "storedCrystalRoots",
+        "storedBitShards",
+        "totalHarvested",
+        "quantumCores",
+        "hardForkCount",
+        "currentBiomeTier",
+        "bestCombo",
+        "discoveredRelicsCount",
+        "autoSellEnabled",
+        "upgrades",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DiscoveredRelic": {
+      "title": "DiscoveredRelic",
+      "description": "Rare unearthed crypto-botanical relic providing permanent passive yield multipliers.",
+      "type": "object",
+      "properties": {
+        "relicKey": {
+          "type": "string",
+          "description": "Unique relic key matching document ID"
+        },
+        "title": {
+          "type": "string",
+          "description": "Localized Italian display title of the relic"
+        },
+        "rarity": {
+          "type": "string",
+          "enum": ["RARO", "EPICO", "LEGGENDARIO", "MITICO"],
+          "description": "Rarity tier of the unearthed relic"
+        },
+        "bonusLabel": {
+          "type": "string",
+          "description": "Human-readable passive bonus description"
+        },
+        "bonusMultiplier": {
+          "type": "number",
+          "description": "Additive multiplier bonus granted by this relic"
+        },
+        "foundEpoch": {
+          "type": "integer",
+          "description": "Epoch number in which the relic was unearthed"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() at creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": [
+        "relicKey",
+        "title",
+        "rarity",
+        "bonusLabel",
+        "bonusMultiplier",
+        "foundEpoch",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerSave"
+      },
+      "description": "Player cloud save document isolated by authenticated Firebase UID"
+    },
+    "/users/{userId}/relics/{relicId}": {
+      "schema": {
+        "$ref": "#/entities/DiscoveredRelic"
+      },
+      "description": "Subcollection of rare unearthed Lost Seed Relics owned by the user"
+    }
+  }
+}

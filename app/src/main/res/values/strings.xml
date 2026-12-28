@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">BitHarvest</string>
+    <string name="auth_tagline">Ripulisci interi pianeti 3D ricoperti di carote bio-cristalline e dissotterra reliquie Bitcoin perdute.</string>
+    <string name="auth_subtitle">Ruota il pianeta a 360°, schiera sciami di rover autonomi e sblocca nuovi mondi nell\'universo OLED sci-fi.</string>
+    <string name="auth_sign_in_google">Accedi con Google</string>
+    <string name="auth_skip_guest">Gioca senza accesso</string>
+    <string name="auth_cloud_note">Salvataggio cloud con Google oppure prova subito in locale.</string>
+    <string name="cd_app_hero">Paesaggio cyber-botanico BitHarvest</string>
+</resources>

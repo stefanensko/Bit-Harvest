@@ -1,0 +1,1474 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.PrecisionManufacturing
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.audio.AudioSettings
+import com.example.data.ActiveSkillType
+import com.example.data.BuyQuantity
+import com.example.data.ExpeditionDoctrine
+import com.example.data.GameCatalog
+import com.example.data.NumberFormatter
+import com.example.data.PlanetUpgradeSpec
+import com.example.data.PlayerSave
+import com.example.data.UpgradeGroup
+import com.example.engine3d.CarrotSpriteAtlas
+import com.example.engine3d.PlanetGLRenderer
+import com.example.engine3d.PlanetWorldView
+import com.example.game.ActiveBossState
+import com.example.game.ActiveSkillsState
+import com.example.game.BitHarvestUiState
+import com.example.game.CarrotTier
+import com.example.game.DailyChallengeState
+import com.example.game.GoldenMeteorNode
+import com.example.game.SectorCompletionEvent
+import com.example.game.TargetInspectInfo
+import com.example.ui.components.TactileBevelButton
+import com.example.ui.components.TactileGamePlaque
+import com.example.ui.components.TactileGameProgressBar
+import com.example.ui.components.TactileSquareIconButton
+import com.example.ui.components.UpgradeArtEmblem
+import com.example.ui.theme.BioEmerald
+import com.example.ui.theme.BioEmeraldLip
+import com.example.ui.theme.CrispFrost
+import com.example.ui.theme.GoldJackpot
+import com.example.ui.theme.GoldJackpotLip
+import com.example.ui.theme.HairlineBorder
+import com.example.ui.theme.HarvestAmber
+import com.example.ui.theme.HarvestAmberLip
+import com.example.ui.theme.MutedSage
+import com.example.ui.theme.MythicViolet
+import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.OverclockCrimson
+import com.example.ui.theme.OverclockCrimsonLip
+import com.example.ui.theme.PlaqueBottomSurface
+import com.example.ui.theme.PlaqueInnerSlot
+import com.example.ui.theme.PlaqueRimGlow
+import com.example.ui.theme.PlaqueTopSurface
+import com.example.ui.theme.ShardCyan
+import com.example.ui.theme.ShardCyanLip
+import com.example.ui.theme.WarmParchmentText
+import java.util.Locale
+
+/**
+ * Sleek OLED Dark Sci-Fi Game HUD:
+ *  - Minimalist floating top currency pill + single-row glass action medallions (gives the 3D planet huge breathing room!)
+ *  - Razor-slim orbital planet & active grid cell telemetry strip
+ *  - Full-width unmistakable 3-section upgrade switcher ([LASER] [ROVER] [ECONOMIA]) + [x1/x5/x10/Max]
+ *  - Bespoke vector/illustrated upgrade cards with instant 1-tap purchasing
+ */
+@Composable
+fun PlanetHudScreen(
+    uiState: BitHarvestUiState,
+    audioSettings: AudioSettings,
+    renderer: PlanetGLRenderer,
+    onTouchBeamTarget: (Float?, Float?, Float?) -> Unit,
+    onTouchHarvestPulse: (Float, Float, Float) -> Unit,
+    onCameraSectorChanged: (Int) -> Unit,
+    onSetBuyQuantity: (BuyQuantity) -> Unit,
+    onPurchaseUpgrade: (String) -> Unit,
+    onChallengeBoss: () -> Unit,
+    onAdvancePlanet: () -> Unit,
+    onActivateSkill: (ActiveSkillType) -> Unit,
+    onExitDailyChallenge: () -> Unit,
+    onToggleMute: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenTrophies: () -> Unit,
+    onOpenPrestige: () -> Unit,
+    onBackToStart: () -> Unit
+) {
+    var selectedGroup by rememberSaveable { mutableStateOf(UpgradeGroup.ATTACK) }
+    val groupUpgrades = GameCatalog.upgradesByGroup[selectedGroup].orEmpty()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianVoid)
+    ) {
+        // 1. Full-Screen 60 FPS 3D Planet Viewport + 3D Floating Damage Numbers
+        PlanetWorldView(
+            bossActive = uiState.bossState?.active == true,
+            lonSectors = uiState.currentPlanet.lonSectors,
+            latBands = uiState.currentPlanet.latBands,
+            damagePopups = uiState.damagePopups,
+            renderer = renderer,
+            onTouchBeamTarget = onTouchBeamTarget,
+            onTouchHarvestPulse = onTouchHarvestPulse,
+            onCameraSectorChanged = onCameraSectorChanged,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // 2. Top Minimalist OLED Floating HUD
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .widthIn(max = 680.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // Row 1: Compact Currency Pill (Left) + Single-Row Glass Action Medallions (Right)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                CurrencyHudPill(
+                    uiState = uiState,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(0.dp)
+                ) {
+                    TactileSquareIconButton(
+                        icon = Icons.Filled.EmojiEvents,
+                        iconTint = GoldJackpot,
+                        accentRim = GoldJackpot.copy(alpha = 0.65f),
+                        badgeColor = if (uiState.discoveredCodexCount > 0) HarvestAmber else null,
+                        contentDescription = "Codex Carote e Reliquie",
+                        testTag = "hud_trophies_button",
+                        onClick = onOpenTrophies
+                    )
+                    TactileSquareIconButton(
+                        icon = Icons.Filled.RestartAlt,
+                        iconTint = if (uiState.canPrestigeNow) ObsidianVoid else MutedSage,
+                        topColor = if (uiState.canPrestigeNow) GoldJackpot else PlaqueTopSurface,
+                        bottomColor = if (uiState.canPrestigeNow) HarvestAmber else PlaqueBottomSurface,
+                        accentRim = if (uiState.canPrestigeNow) GoldJackpot else PlaqueRimGlow,
+                        contentDescription = "Prestigio",
+                        testTag = "hud_prestige_button",
+                        onClick = onOpenPrestige
+                    )
+                    TactileSquareIconButton(
+                        icon = if (audioSettings.musicEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        iconTint = if (audioSettings.musicEnabled) ShardCyan else MutedSage,
+                        accentRim = if (audioSettings.musicEnabled) ShardCyan.copy(alpha = 0.55f) else PlaqueRimGlow,
+                        contentDescription = "Musica",
+                        testTag = "hud_audio_button",
+                        onClick = onToggleMute
+                    )
+                    TactileSquareIconButton(
+                        icon = Icons.Filled.Settings,
+                        iconTint = CrispFrost,
+                        contentDescription = "Impostazioni",
+                        testTag = "hud_settings_button",
+                        onClick = onOpenSettings
+                    )
+                }
+            }
+
+            // Row 2: Slim Orbital Planet & Active Grid Cell Telemetry Bar (+ compact Home button)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TactileSquareIconButton(
+                    icon = Icons.Filled.Home,
+                    iconTint = MutedSage,
+                    contentDescription = "Torna a Start",
+                    testTag = "hud_home_button",
+                    onClick = onBackToStart
+                )
+                OrbitalTelemetryStrip(
+                    uiState = uiState,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Live Daily Planet Challenge Countdown Banner (when active)
+            if (uiState.dailyChallenge.active) {
+                DailyChallengeLiveBanner(
+                    daily = uiState.dailyChallenge,
+                    clearedFraction = uiState.planetClearedFraction,
+                    onExit = onExitDailyChallenge
+                )
+            }
+
+            // Single-Slot Priority Contextual Status Bar (max ONE pill at a time — keeps the 3D planet 85%+ clear!)
+            val activeBoss = uiState.bossState?.takeIf { it.active && !it.defeated }
+            val rareTarget = uiState.inspectedTarget?.takeIf { it.tier != CarrotTier.CLASSIC }
+            when {
+                activeBoss != null -> {
+                    BossBattlePlaque(boss = activeBoss)
+                }
+                uiState.goldenMeteor != null -> {
+                    Box(modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        GoldenMeteorAlertPlaque(meteor = uiState.goldenMeteor)
+                    }
+                }
+                uiState.marketSurge.active -> {
+                    Box(modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        TactileGamePlaque(
+                            cornerRadius = 50.dp,
+                            topColor = Color(0xFF332106),
+                            bottomColor = Color(0xFF1C1203),
+                            accentRim = GoldJackpot
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Filled.TrendingUp, contentDescription = null, tint = GoldJackpot, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = "MERCATO CALDO ${NumberFormatter.formatMultiplier(uiState.marketSurge.multiplier)} • ${uiState.marketSurge.remainingSec.toInt()}s",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = GoldJackpot,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                uiState.sectorCompletionEvent != null -> {
+                    Box(modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        SectorClearedPlaque(event = uiState.sectorCompletionEvent)
+                    }
+                }
+                rareTarget != null -> {
+                    Box(modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        TargetCarrotPlaque(target = rareTarget)
+                    }
+                }
+                uiState.bannerMessage != null -> {
+                    Box(modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        TactileGamePlaque(
+                            cornerRadius = 12.dp,
+                            accentRim = BioEmerald
+                        ) {
+                            Text(
+                                text = uiState.bannerMessage,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = CrispFrost,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Bottom Compact Solid Opaque Command Cockpit (100% readable over any bright planet!)
+        val dockShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .widthIn(max = 680.dp)
+                .clip(dockShape)
+                .background(Color(0xFF0A0F1B))
+                .border(1.dp, Color(0xFF283A5A), dockShape)
+                .navigationBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // Contextual Boss Challenge OR Next Planet Travel CTA
+            if (uiState.canChallengeBossNow && uiState.currentPlanet.boss != null) {
+                TactileBevelButton(
+                    onClick = onChallengeBoss,
+                    topColor = OverclockCrimson,
+                    bottomColor = Color(0xFFBF1D44),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("challenge_boss_button")
+                ) {
+                    Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = "SFIDA IL BOSS: ${uiState.currentPlanet.boss.name}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else if (uiState.canAdvancePlanet) {
+                val isCampaignFinale = uiState.currentPlanet.index == 8
+                val nextSpec = GameCatalog.planetAt(uiState.currentPlanet.index + 1)
+                TactileBevelButton(
+                    onClick = onAdvancePlanet,
+                    topColor = if (isCampaignFinale) GoldJackpot else BioEmerald,
+                    bottomColor = if (isCampaignFinale) HarvestAmber else Color(0xFF10AD5C),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("advance_planet_button")
+                ) {
+                    Icon(
+                        imageVector = if (isCampaignFinale) Icons.Filled.Stars else Icons.Filled.RocketLaunch,
+                        contentDescription = null,
+                        tint = ObsidianVoid,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = if (isCampaignFinale) {
+                            "EPILOGO FINALE • SBLOCCA SETTORE Ω"
+                        } else {
+                            "VIAGGIA A ${nextSpec.name.uppercase()} (P#${nextSpec.planetNumber})"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = ObsidianVoid,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // 3 Active Rechargeable Tactical Skills Bar (Impulso / Overclock / Magnete)
+            ActiveSkillsBar(
+                save = uiState.save,
+                skills = uiState.activeSkills,
+                onActivateSkill = onActivateSkill,
+                onSelectSkillsTab = { selectedGroup = UpgradeGroup.SKILLS }
+            )
+
+            // Solid Opaque Full-Width 4-Section Switcher: [LASER] [ROVER] [ECON.] [ABIL.] + [x1]
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                UpgradeGroup.entries.forEach { group ->
+                    val selected = selectedGroup == group
+                    val hasAffordable = GameCatalog.upgradesByGroup[group].orEmpty().any { spec ->
+                        val lvl = uiState.save.upgradeLevel(spec.id)
+                        val (qty, cost) = GameCatalog.calculateBulkPurchase(spec, lvl, uiState.save.cash, uiState.buyQuantity)
+                        lvl < spec.maxLevel && qty > 0 && uiState.save.cash >= cost
+                    }
+                    val (label, accent, icon) = when (group) {
+                        UpgradeGroup.ATTACK -> Triple("LASER", HarvestAmber, Icons.Filled.Bolt)
+                        UpgradeGroup.AUTOMATION -> Triple("ROVER", BioEmerald, Icons.Filled.PrecisionManufacturing)
+                        UpgradeGroup.ECONOMY -> Triple("ECON.", GoldJackpot, Icons.Filled.MonetizationOn)
+                        UpgradeGroup.SKILLS -> Triple("ABIL.", ShardCyan, Icons.Filled.AutoAwesome)
+                    }
+                    val selectedFill = when (group) {
+                        UpgradeGroup.ATTACK -> Color(0xFF2D1D0D)
+                        UpgradeGroup.AUTOMATION -> Color(0xFF0D291E)
+                        UpgradeGroup.ECONOMY -> Color(0xFF2B230B)
+                        UpgradeGroup.SKILLS -> Color(0xFF0E263A)
+                    }
+                    val tabShape = RoundedCornerShape(10.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(tabShape)
+                            .background(if (selected) selectedFill else Color(0xFF131C2E))
+                            .border(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) accent else Color(0xFF2A3B5C),
+                                shape = tabShape
+                            )
+                            .clickable { selectedGroup = group }
+                            .testTag("tab_${group.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth(0.55f)
+                                    .height(2.5.dp)
+                                    .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
+                                    .background(accent)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.padding(horizontal = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (selected) accent else MutedSage,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) WarmParchmentText else CrispFrost.copy(alpha = 0.85f),
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (!selected && hasAffordable) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(BioEmerald)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Compact Solid Opaque x1 / x5 / x10 / Max Multiplier Pill
+                val nextQty = when (uiState.buyQuantity) {
+                    BuyQuantity.X1 -> BuyQuantity.X5
+                    BuyQuantity.X5 -> BuyQuantity.X10
+                    BuyQuantity.X10 -> BuyQuantity.MAX
+                    BuyQuantity.MAX -> BuyQuantity.X1
+                }
+                val qtyShape = RoundedCornerShape(10.dp)
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .widthIn(min = 50.dp)
+                        .clip(qtyShape)
+                        .background(Color(0xFF0E2738))
+                        .border(1.3.dp, ShardCyan, qtyShape)
+                        .clickable { onSetBuyQuantity(nextQty) }
+                        .testTag("cycle_buy_qty_button")
+                        .padding(horizontal = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = uiState.buyQuantity.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ShardCyan,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            // Compact Solid Opaque Upgrade Cards (74dp tall, 100% opaque high-contrast!)
+            if (groupUpgrades.size > 3) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("direct_upgrade_strip"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    groupUpgrades.forEach { spec ->
+                        SciFiUpgradeCard(
+                            spec = spec,
+                            uiState = uiState,
+                            onBuy = { onPurchaseUpgrade(spec.id) },
+                            modifier = Modifier.width(108.dp)
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("direct_upgrade_strip"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    groupUpgrades.forEach { spec ->
+                        SciFiUpgradeCard(
+                            spec = spec,
+                            uiState = uiState,
+                            onBuy = { onPurchaseUpgrade(spec.id) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CurrencyHudPill(
+    uiState: BitHarvestUiState,
+    modifier: Modifier = Modifier
+) {
+    val combo = uiState.comboFever
+    val showHeat = combo.heat > 0.05f
+    val emblemTier = when {
+        uiState.marketSurge.active || combo.isFever -> CarrotTier.ROYAL_GOLD
+        uiState.currentPlanet.hasBoss -> CarrotTier.SOLAR_RING
+        else -> CarrotTier.CLASSIC
+    }
+    val emblemBmp = remember(emblemTier) { CarrotSpriteAtlas.hudIconForTier(emblemTier) }
+
+    TactileGamePlaque(
+        cornerRadius = 15.dp,
+        accentRim = if (combo.isFever || uiState.marketSurge.active) GoldJackpot else HarvestAmber.copy(alpha = 0.72f),
+        modifier = modifier.testTag("orbital_telemetry_capsule")
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.padding(start = 7.dp, end = 11.dp, top = 5.dp, bottom = if (showHeat) 4.dp else 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(PlaqueInnerSlot)
+                        .border(1.dp, HarvestAmber.copy(alpha = 0.65f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        bitmap = emblemBmp,
+                        contentDescription = "Crediti BitHarvest",
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    Text(
+                        text = NumberFormatter.formatCash(uiState.save.cash),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = WarmParchmentText,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        val subText = if (uiState.cashPerMinute > 0.5) {
+                            "+${NumberFormatter.formatCash(uiState.cashPerMinute)}/m"
+                        } else {
+                            "DMG ${NumberFormatter.formatCompact(uiState.effectiveDamagePerHit, 1)}"
+                        }
+                        Text(
+                            text = subText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (uiState.cashPerMinute > 0.5) BioEmerald else HarvestAmber,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        if (showHeat) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(if (combo.isFever) GoldJackpot else Color(0xFF331D08))
+                                    .padding(horizontal = 4.dp, vertical = 0.5.dp)
+                                    .testTag("combo_fever_bar")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.LocalFireDepartment,
+                                    contentDescription = null,
+                                    tint = if (combo.isFever) ObsidianVoid else HarvestAmber,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Text(
+                                    text = NumberFormatter.formatMultiplier(combo.multiplier),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (combo.isFever) ObsidianVoid else GoldJackpot,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 9.5.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            // Slim integrated Fever heat gauge along the bottom edge of the currency pill!
+            if (showHeat) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(PlaqueInnerSlot)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(combo.heat.coerceIn(0.02f, 1f))
+                            .height(3.dp)
+                            .background(if (combo.isFever) GoldJackpot else HarvestAmber)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrbitalTelemetryStrip(
+    uiState: BitHarvestUiState,
+    modifier: Modifier = Modifier
+) {
+    val planet = uiState.currentPlanet
+    val planetFrac = uiState.planetClearedFraction.coerceIn(0f, 1f)
+    val planetPctText = String.format(Locale.US, "%.0f%%", planetFrac * 100f)
+    val cellFrac = uiState.activeCellClearedFraction.coerceIn(0f, 1f)
+    val cellPctText = String.format(Locale.US, "%.0f%%", cellFrac * 100f)
+    val cellDone = cellFrac >= 0.999f
+    val totalFleet = GameCatalog.effectiveTotalFleetCount(uiState.save)
+    val bases = GameCatalog.effectiveBaseCount(uiState.save)
+    val doctrine = uiState.activeDoctrine
+
+    TactileGamePlaque(
+        cornerRadius = 13.dp,
+        accentRim = if (cellDone) BioEmerald else PlaqueRimGlow,
+        modifier = modifier.testTag("active_sector_progress")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "P${planet.planetNumber}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GoldJackpot,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "${planet.name} $planetPctText",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CrispFrost,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    // Always-visible Rover & 3D Base automation telemetry badges
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(BioEmerald.copy(alpha = 0.16f))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                            .testTag("hud_rover_counter")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PrecisionManufacturing,
+                            contentDescription = "Rover attivi",
+                            tint = BioEmerald,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = "$totalFleet",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BioEmerald,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MythicViolet.copy(alpha = 0.18f))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                            .testTag("hud_base_counter")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Home,
+                            contentDescription = "Basi 3D attive",
+                            tint = MythicViolet,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = "$bases",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MythicViolet,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                    }
+                    if (doctrine != ExpeditionDoctrine.STANDARD) {
+                        val docColor = Color(doctrine.accentHex)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(docColor.copy(alpha = 0.18f))
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = doctrine.badge.take(4),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = docColor,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (cellDone) {
+                        "Cella ${uiState.activeCellCode} 100% ✓"
+                    } else {
+                        "Cella ${uiState.activeCellCode} $cellPctText (${uiState.completedCellsCount}/${uiState.playableCellsCount})"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (cellDone) BioEmerald else ShardCyan,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+            TactileGameProgressBar(
+                progress = cellFrac,
+                fillTop = if (cellDone) BioEmerald else ShardCyan,
+                fillBottom = if (cellDone) BioEmeraldLip else ShardCyanLip,
+                barHeight = 5.dp,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun SciFiUpgradeCard(
+    spec: PlanetUpgradeSpec,
+    uiState: BitHarvestUiState,
+    onBuy: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val save = uiState.save
+    val level = save.upgradeLevel(spec.id)
+    val isMaxed = level >= spec.maxLevel
+    val (qtyToBuy, cost) = GameCatalog.calculateBulkPurchase(spec, level, save.cash, uiState.buyQuantity)
+    val canAfford = !isMaxed && qtyToBuy > 0 && save.cash >= cost
+
+    val accent = when (spec.id) {
+        GameCatalog.UP_DAMAGE -> HarvestAmber
+        GameCatalog.UP_CRIT -> OverclockCrimson
+        GameCatalog.UP_RADIUS -> ShardCyan
+        GameCatalog.UP_WORKERS -> BioEmerald
+        GameCatalog.UP_DRILL_ROVERS -> HarvestAmber
+        GameCatalog.UP_DRONE_ROVERS -> ShardCyan
+        GameCatalog.UP_SPEED -> BioEmerald
+        GameCatalog.UP_BASES -> MythicViolet
+        GameCatalog.UP_VALUE -> GoldJackpot
+        GameCatalog.UP_SKILL_PULSE -> ShardCyan
+        GameCatalog.UP_SKILL_OVERCLOCK -> BioEmerald
+        GameCatalog.UP_SKILL_MAGNET -> GoldJackpot
+        else -> BioEmerald
+    }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val cardShape = RoundedCornerShape(12.dp)
+
+    Box(
+        modifier = modifier
+            .height(74.dp)
+            .scale(if (pressed && canAfford) 0.96f else 1f)
+            .clip(cardShape)
+            .background(
+                if (canAfford) Color(0xFF17243A) else Color(0xFF0F1727)
+            )
+            .border(
+                width = if (canAfford) 1.4.dp else 1.dp,
+                color = if (canAfford) accent else Color(0xFF283856),
+                shape = cardShape
+            )
+            .clickable(
+                enabled = canAfford,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onBuy
+            )
+            .testTag("buy_${spec.id}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 7.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Top Row: Compact Emblem + Title + Level Badge
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    UpgradeArtEmblem(
+                        upgradeId = spec.id,
+                        accent = accent,
+                        active = canAfford || level > 0,
+                        size = 20.dp
+                    )
+                    Text(
+                        text = spec.shortTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (canAfford) WarmParchmentText else CrispFrost.copy(alpha = 0.80f),
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = "L$level",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (canAfford) accent else MutedSage,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 9.5.sp,
+                    maxLines = 1
+                )
+            }
+
+            // Middle: Crisp Live Stat
+            Text(
+                text = spec.effectFormatter(level),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (canAfford) accent else MutedSage,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 10.sp
+            )
+
+            // Bottom: 100% Solid High-Contrast Price Bar
+            val pillShape = RoundedCornerShape(7.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(pillShape)
+                    .background(if (canAfford) accent else Color(0xFF090E1A))
+                    .border(
+                        width = if (canAfford) 0.dp else 1.dp,
+                        color = if (canAfford) Color.Transparent else Color(0xFF283856),
+                        shape = pillShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = when {
+                        isMaxed -> "MAX"
+                        level == 0 && qtyToBuy == 1 && (spec.group == UpgradeGroup.SKILLS || spec.group == UpgradeGroup.AUTOMATION) ->
+                            "SBLOCCA ${NumberFormatter.formatCash(cost)}"
+                        qtyToBuy > 1 -> "+$qtyToBuy • ${NumberFormatter.formatCash(cost)}"
+                        else -> NumberFormatter.formatCash(cost)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (canAfford) ObsidianVoid else MutedSage,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(vertical = 2.5.dp, horizontal = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoldenMeteorAlertPlaque(meteor: GoldenMeteorNode) {
+    val pulse = rememberInfiniteTransition(label = "meteorPulse")
+    val glowAlpha by pulse.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
+        label = "meteorAlpha"
+    )
+    TactileGamePlaque(
+        cornerRadius = 13.dp,
+        topColor = Color(0xFF342307),
+        bottomColor = Color(0xFF1A1103),
+        accentRim = GoldJackpot.copy(alpha = glowAlpha),
+        modifier = Modifier
+            .fillMaxWidth(0.80f)
+            .testTag("golden_meteor_alert")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Filled.Stars, contentDescription = null, tint = GoldJackpot, modifier = Modifier.size(15.dp))
+                    Text(
+                        text = "CAPSULA DORATA • Cella ${meteor.cellCode}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = GoldJackpot,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                }
+                Text(
+                    text = "${meteor.remainingSec.toInt()}s",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = CrispFrost,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+            TactileGameProgressBar(
+                progress = meteor.hpFraction,
+                fillTop = GoldJackpot,
+                fillBottom = HarvestAmberLip,
+                barHeight = 5.dp,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectorClearedPlaque(event: SectorCompletionEvent) {
+    val pulseTransition = rememberInfiniteTransition(label = "sectorPulse")
+    val borderAlpha by pulseTransition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(480), RepeatMode.Reverse),
+        label = "sectorBorderAlpha"
+    )
+    TactileGamePlaque(
+        cornerRadius = 50.dp,
+        topColor = Color(0xFF0C2B1D),
+        bottomColor = Color(0xFF06170F),
+        accentRim = BioEmerald.copy(alpha = borderAlpha),
+        modifier = Modifier.testTag("sector_cleared_toast")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = BioEmerald, modifier = Modifier.size(16.dp))
+            Text(
+                text = "CELLA ${event.cellCode} 100% (${event.completedCount}/${event.totalPlayableCells})",
+                style = MaterialTheme.typography.labelMedium,
+                color = CrispFrost,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(GoldJackpot)
+                    .padding(horizontal = 7.dp, vertical = 1.5.dp)
+            ) {
+                Text(
+                    text = "+${NumberFormatter.formatCash(event.bonusCash)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ObsidianVoid,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BossBattlePlaque(boss: ActiveBossState) {
+    TactileGamePlaque(
+        cornerRadius = 14.dp,
+        topColor = Color(0xFF2E0D19),
+        bottomColor = Color(0xFF16060C),
+        accentRim = OverclockCrimson,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("boss_battle_hud")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = OverclockCrimson, modifier = Modifier.size(17.dp))
+                    Text(
+                        text = boss.spec.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = CrispFrost,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    boss.shields.forEach { sh ->
+                        Icon(
+                            imageVector = Icons.Filled.Shield,
+                            contentDescription = null,
+                            tint = if (sh.alive) ShardCyan else HairlineBorder,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "${boss.timeRemainingSec.toInt()}s",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (boss.timeRemainingSec < 15f) OverclockCrimson else GoldJackpot,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+
+            TactileGameProgressBar(
+                progress = boss.hpFraction,
+                fillTop = if (boss.isShielded) ShardCyan else OverclockCrimson,
+                fillBottom = if (boss.isShielded) ShardCyanLip else OverclockCrimsonLip,
+                barHeight = 8.dp,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (boss.isShielded) {
+                        "Distruggi i ${boss.activeShieldCount} Scudi Orbitanti!"
+                    } else {
+                        "SCUDI ROTTI — ATTACCA IL NUCLEO!"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (boss.isShielded) ShardCyan else GoldJackpot,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${NumberFormatter.formatCompact(boss.hp, 0)} / ${NumberFormatter.formatCompact(boss.maxHp, 0)} HP",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CrispFrost,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TargetCarrotPlaque(target: TargetInspectInfo) {
+    val (tierColor, tierLip) = when (target.tier) {
+        CarrotTier.ROYAL_GOLD -> GoldJackpot to GoldJackpotLip
+        CarrotTier.SOLAR_RING -> HarvestAmber to HarvestAmberLip
+        CarrotTier.VOID -> Color(0xFFB388FF) to MythicViolet
+        CarrotTier.PLASMA -> MythicViolet to MythicViolet
+        CarrotTier.CRYO -> ShardCyan to ShardCyanLip
+        CarrotTier.LIGHTNING -> Color(0xFFFFEE42) to HarvestAmberLip
+        CarrotTier.TWIN -> Color(0xFFFF7A2F) to HarvestAmberLip
+        CarrotTier.CLASSIC -> BioEmerald to BioEmeraldLip
+    }
+    val frac = (target.hp / target.maxHp.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
+    val spriteBmp = remember(target.tier) { CarrotSpriteAtlas.hudIconForTier(target.tier) }
+
+    TactileGamePlaque(
+        cornerRadius = 13.dp,
+        accentRim = tierColor.copy(alpha = 0.78f),
+        modifier = Modifier.fillMaxWidth(0.76f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Image(
+                bitmap = spriteBmp,
+                contentDescription = target.title,
+                modifier = Modifier.size(28.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${target.title} • ${target.tier.rarityLabel}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tierColor,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "${NumberFormatter.formatCompact(target.hp, 0)}/${NumberFormatter.formatCompact(target.maxHp, 0)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CrispFrost,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                TactileGameProgressBar(
+                    progress = frac,
+                    fillTop = tierColor,
+                    fillBottom = tierLip,
+                    barHeight = 5.dp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActiveSkillsBar(
+    save: PlayerSave,
+    skills: ActiveSkillsState,
+    onActivateSkill: (ActiveSkillType) -> Unit,
+    onSelectSkillsTab: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("active_skills_bar"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        ActiveSkillType.entries.forEach { skill ->
+            val accent = Color(skill.accentHex)
+            val lvl = GameCatalog.skillLevel(save, skill)
+            val isUnlocked = lvl > 0
+            val unlockSpec = GameCatalog.coreUpgrades.firstOrNull { it.id == skill.upgradeId }
+            val unlockCost = if (unlockSpec != null) GameCatalog.upgradeCost(unlockSpec, 0) else 0.0
+            val canAffordUnlock = !isUnlocked && save.cash >= unlockCost
+            val totalDuration = GameCatalog.skillDurationForSave(save, skill)
+            val totalCooldown = GameCatalog.skillCooldownForSave(save, skill).coerceAtLeast(1f)
+
+            val isActive = isUnlocked && when (skill) {
+                ActiveSkillType.ORBITAL_PULSE -> false
+                ActiveSkillType.SWARM_OVERCLOCK -> skills.isOverclockActive
+                ActiveSkillType.SOLAR_MAGNET -> skills.isMagnetActive
+            }
+            val activeRem = when (skill) {
+                ActiveSkillType.ORBITAL_PULSE -> 0f
+                ActiveSkillType.SWARM_OVERCLOCK -> skills.overclockRemainingSec
+                ActiveSkillType.SOLAR_MAGNET -> skills.magnetRemainingSec
+            }
+            val cooldownRem = when (skill) {
+                ActiveSkillType.ORBITAL_PULSE -> skills.pulseCooldownSec
+                ActiveSkillType.SWARM_OVERCLOCK -> skills.overclockCooldownSec
+                ActiveSkillType.SOLAR_MAGNET -> skills.magnetCooldownSec
+            }
+            val isReady = isUnlocked && when (skill) {
+                ActiveSkillType.ORBITAL_PULSE -> skills.isPulseReady
+                ActiveSkillType.SWARM_OVERCLOCK -> skills.isOverclockReady
+                ActiveSkillType.SOLAR_MAGNET -> skills.isMagnetReady
+            }
+            val icon = when {
+                !isUnlocked -> Icons.Filled.Lock
+                skill == ActiveSkillType.ORBITAL_PULSE -> Icons.Filled.Bolt
+                skill == ActiveSkillType.SWARM_OVERCLOCK -> Icons.Filled.PrecisionManufacturing
+                else -> Icons.Filled.Stars
+            }
+            val fillFrac = when {
+                !isUnlocked -> if (canAffordUnlock) 1f else 0f
+                isActive && totalDuration > 0f -> (activeRem / totalDuration).coerceIn(0f, 1f)
+                isReady -> 1f
+                else -> (1f - cooldownRem / totalCooldown).coerceIn(0f, 1f)
+            }
+            val solidBg = when {
+                !isUnlocked -> if (canAffordUnlock) Color(0xFF142636) else Color(0xFF0C1220)
+                isActive -> when (skill) {
+                    ActiveSkillType.ORBITAL_PULSE -> Color(0xFF0E2C3E)
+                    ActiveSkillType.SWARM_OVERCLOCK -> Color(0xFF0D2E20)
+                    ActiveSkillType.SOLAR_MAGNET -> Color(0xFF332709)
+                }
+                isReady -> Color(0xFF17243A)
+                else -> Color(0xFF101727)
+            }
+            val shape = RoundedCornerShape(10.dp)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(shape)
+                    .background(solidBg)
+                    .border(
+                        width = if (isActive || isReady || canAffordUnlock) 1.4.dp else 1.dp,
+                        color = when {
+                            !isUnlocked && canAffordUnlock -> BioEmerald
+                            !isUnlocked -> Color(0xFF22304A)
+                            isActive -> accent
+                            isReady -> accent
+                            else -> Color(0xFF283856)
+                        },
+                        shape = shape
+                    )
+                    .clickable(enabled = !isUnlocked || isReady) {
+                        if (!isUnlocked) {
+                            if (canAffordUnlock) onActivateSkill(skill) else onSelectSkillsTab()
+                        } else {
+                            onActivateSkill(skill)
+                        }
+                    }
+                    .testTag("skill_${skill.name.lowercase()}")
+            ) {
+                // Bottom charge/active progress bar
+                if (fillFrac > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth(fillFrac)
+                            .height(3.dp)
+                            .background(
+                                when {
+                                    !isUnlocked -> BioEmerald
+                                    isActive || isReady -> accent
+                                    else -> accent.copy(alpha = 0.55f)
+                                }
+                            )
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = skill.title,
+                        tint = when {
+                            !isUnlocked && canAffordUnlock -> BioEmerald
+                            !isUnlocked -> MutedSage.copy(alpha = 0.72f)
+                            isActive || isReady -> accent
+                            else -> MutedSage
+                        },
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        Text(
+                            text = if (isUnlocked) "${skill.shortLabel} L$lvl" else skill.shortLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isActive || isReady || canAffordUnlock) WarmParchmentText else CrispFrost.copy(alpha = 0.65f),
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = when {
+                                !isUnlocked -> NumberFormatter.formatCash(unlockCost)
+                                isActive -> "ATTIVO ${activeRem.toInt()}s"
+                                isReady -> "PRONTO"
+                                else -> "${cooldownRem.toInt()}s"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when {
+                                !isUnlocked && canAffordUnlock -> BioEmerald
+                                !isUnlocked -> MutedSage
+                                isActive -> GoldJackpot
+                                isReady -> accent
+                                else -> MutedSage
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.5.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyChallengeLiveBanner(
+    daily: DailyChallengeState,
+    clearedFraction: Float,
+    onExit: () -> Unit
+) {
+    val accent = Color(daily.rule.accentHex)
+    val totalSec = daily.timeRemainingSec.toInt().coerceAtLeast(0)
+    val mins = totalSec / 60
+    val secs = totalSec % 60
+    val timeLabel = String.format(Locale.US, "%d:%02d", mins, secs)
+    val pct = (clearedFraction * 100f).toInt().coerceIn(0, 100)
+    val goalPct = (daily.goalFraction * 100f).toInt()
+    val goalProgress = (clearedFraction / daily.goalFraction.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+
+    TactileGamePlaque(
+        cornerRadius = 13.dp,
+        topColor = Color(0xFF1D122E),
+        bottomColor = Color(0xFF0F091A),
+        accentRim = if (daily.rewardClaimedThisRun) BioEmerald else accent,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("daily_challenge_live_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (daily.rewardClaimedThisRun) {
+                            "SFIDA VINTA ✓ • ${daily.rule.title}"
+                        } else {
+                            "SFIDA: ${daily.rule.title} ($pct%/$goalPct%)"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (daily.rewardClaimedThisRun) BioEmerald else accent,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = timeLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (totalSec <= 25) OverclockCrimson else GoldJackpot,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1
+                    )
+                }
+                TactileGameProgressBar(
+                    progress = goalProgress,
+                    fillTop = if (daily.rewardClaimedThisRun) BioEmerald else accent,
+                    fillBottom = if (daily.rewardClaimedThisRun) BioEmeraldLip else MythicViolet,
+                    barHeight = 5.dp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF3A101D))
+                    .border(1.2.dp, OverclockCrimson, RoundedCornerShape(10.dp))
+                    .clickable(onClick = onExit)
+                    .padding(horizontal = 12.dp)
+                    .testTag("exit_daily_challenge_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "ESCI",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = CrispFrost,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}

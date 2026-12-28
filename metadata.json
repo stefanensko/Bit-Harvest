@@ -1,0 +1,6 @@
+{
+  "name": "BitHarvest",
+  "description": "Gioco incrementale tattile di raccolta e scavo digitale con attrezzature potenziabili, droni autonomi, mercato dinamico e salvataggio cloud.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

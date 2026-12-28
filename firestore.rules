@@ -1,0 +1,138 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny all paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPlayerSave(data, userId) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.userId == userId &&
+             data.userId.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 60 &&
+             data.cash is number && data.cash >= 0 &&
+             data.lifetimeEarnings is number && data.lifetimeEarnings >= 0 &&
+             data.totalEarningsAllTime is number && data.totalEarningsAllTime >= 0 &&
+             data.storedCarrots is number && data.storedCarrots >= 0 &&
+             data.storedCrystalRoots is number && data.storedCrystalRoots >= 0 &&
+             data.storedBitShards is number && data.storedBitShards >= 0 &&
+             data.totalHarvested is number && data.totalHarvested >= 0 &&
+             data.quantumCores is int && data.quantumCores >= 0 &&
+             data.hardForkCount is int && data.hardForkCount >= 0 &&
+             data.currentBiomeTier is int && data.currentBiomeTier >= 0 && data.currentBiomeTier <= 3 &&
+             data.bestCombo is int && data.bestCombo >= 0 &&
+             data.discoveredRelicsCount is int && data.discoveredRelicsCount >= 0 &&
+             data.autoSellEnabled is bool &&
+             data.upgrades is map && data.upgrades.size() <= 30 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRelic(data, relicId) {
+      return data.relicKey is string &&
+             data.relicKey == relicId &&
+             data.relicKey.size() >= 1 &&
+             data.relicKey.size() <= 64 &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 80 &&
+             data.rarity in ['RARO', 'EPICO', 'LEGGENDARIO', 'MITICO'] &&
+             data.bonusLabel is string &&
+             data.bonusLabel.size() >= 1 &&
+             data.bonusLabel.size() <= 80 &&
+             data.bonusMultiplier is number &&
+             data.bonusMultiplier > 0 &&
+             data.bonusMultiplier <= 10 &&
+             data.foundEpoch is int &&
+             data.foundEpoch >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'cash', 'lifetimeEarnings', 'totalEarningsAllTime',
+                         'storedCarrots', 'storedCrystalRoots', 'storedBitShards', 'totalHarvested',
+                         'quantumCores', 'hardForkCount', 'currentBiomeTier', 'bestCombo',
+                         'discoveredRelicsCount', 'autoSellEnabled', 'upgrades', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'cash', 'lifetimeEarnings', 'totalEarningsAllTime',
+                         'storedCarrots', 'storedCrystalRoots', 'storedBitShards', 'totalHarvested',
+                         'quantumCores', 'hardForkCount', 'currentBiomeTier', 'bestCombo',
+                         'discoveredRelicsCount', 'autoSellEnabled', 'upgrades', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPlayerSave(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidPlayerSave(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'cash', 'lifetimeEarnings', 'totalEarningsAllTime',
+                         'storedCarrots', 'storedCrystalRoots', 'storedBitShards', 'totalHarvested',
+                         'quantumCores', 'hardForkCount', 'currentBiomeTier', 'bestCombo',
+                         'discoveredRelicsCount', 'autoSellEnabled', 'upgrades', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /relics/{relicId} {
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow get, delete: if isSignedIn() && isValidId(userId) && isValidId(relicId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(relicId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'relicKey', 'title', 'rarity', 'bonusLabel',
+                           'bonusMultiplier', 'foundEpoch', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'relicKey', 'title', 'rarity', 'bonusLabel',
+                           'bonusMultiplier', 'foundEpoch', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidRelic(incoming(), relicId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(relicId) &&
+                         request.auth.uid == userId &&
+                         isValidRelic(incoming(), relicId) &&
+                         incoming().relicKey == existing().relicKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['foundEpoch', 'updatedAt']);
+      }
+    }
+  }
+}
