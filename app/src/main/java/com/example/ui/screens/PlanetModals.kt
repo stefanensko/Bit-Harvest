@@ -34,7 +34,9 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
+import com.example.ui.components.TactileGameProgressBar
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RestartAlt
@@ -428,31 +430,32 @@ fun TrophiesModalDialog(
                     .heightIn(max = 480.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 4-Tab Switcher: Codex | Reliquie | Storia | Sfida
+                // 5-Tab Switcher: Codex | Reliquie | Storia | Sfida | Medaglie
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val tabs = listOf(
                         Triple("Codex", HarvestAmber, "modal_tab_codex"),
                         Triple("Reliquie", GoldJackpot, "modal_tab_relics"),
                         Triple("Storia", ShardCyan, "modal_tab_lore"),
-                        Triple("Sfida", MythicViolet, "modal_tab_daily")
+                        Triple("Sfida", MythicViolet, "modal_tab_daily"),
+                        Triple("Medaglie", BioEmerald, "modal_tab_medals")
                     )
                     tabs.forEachIndexed { idx, (label, accent, tag) ->
                         val selected = activeTab == idx
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(11.dp))
                                 .background(
                                     if (selected) accent.copy(alpha = 0.18f) else VolcanicSurface
                                 )
                                 .border(
                                     width = if (selected) 1.5.dp else 1.dp,
                                     color = if (selected) accent.copy(alpha = 0.90f) else HairlineBorder,
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(11.dp)
                                 )
                                 .clickable { activeTab = idx }
                                 .testTag(tag),
@@ -469,7 +472,7 @@ fun TrophiesModalDialog(
                             }
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) CrispFrost else MutedSage,
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                 maxLines = 1,
@@ -952,7 +955,7 @@ fun TrophiesModalDialog(
                                 }
                             }
                         }
-                    } else {
+                    } else if (activeTab == 3) {
                         // TAB 3: DAILY PLANET CHALLENGE & 3D LASER SKINS!
                         DailyChallengeAndSkinsTabContent(
                             uiState = uiState,
@@ -962,6 +965,138 @@ fun TrophiesModalDialog(
                             },
                             onEquipLaserSkin = onEquipLaserSkin
                         )
+                    } else {
+                        // TAB 4: MEDAGLIE & RICONOSCIMENTI (Bronze / Silver / Gold / Platinum with permanent bonuses!)
+                        val unlockedTotal = com.example.data.MedalsCatalog.unlockedCount(save)
+                        val dmgBonusPct = ((com.example.data.MedalsCatalog.totalDamageMultiplier(save) - 1.0) * 100.0).toInt()
+                        val cashBonusPct = ((com.example.data.MedalsCatalog.totalCashMultiplier(save) - 1.0) * 100.0).toInt()
+                        val critBonusPct = (com.example.data.MedalsCatalog.totalCritBonus(save) * 100f).toInt()
+
+                        Surface(
+                            color = PlaqueInnerSlot,
+                            shape = RoundedCornerShape(13.dp),
+                            border = BorderStroke(1.dp, BioEmerald.copy(alpha = 0.65f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "MEDAGLIE CONQUISTATE: $unlockedTotal / ${com.example.data.MedalsCatalog.medals.size}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = GoldJackpot,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Text(
+                                    text = "Bonus attivi permanenti: +$dmgBonusPct% Danno • +$cashBonusPct% Crediti • +$critBonusPct% Critico",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BioEmerald,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        com.example.data.MedalsCatalog.medals.forEach { medal ->
+                            val isEarned = medal.isUnlocked(save)
+                            val frac = medal.progressFraction(save)
+                            val curVal = medal.currentValueProvider(save).coerceAtMost(medal.targetValue)
+                            val tierCol = Color(medal.tier.accentHex)
+                            val rimCol = Color(medal.tier.rimHex)
+
+                            Surface(
+                                color = if (isEarned) Color(0xFF142235) else VolcanicSurface,
+                                shape = RoundedCornerShape(13.dp),
+                                border = BorderStroke(
+                                    width = if (isEarned) 1.5.dp else 1.dp,
+                                    color = if (isEarned) rimCol.copy(alpha = 0.85f) else HairlineBorder
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    // Glowing Medal Emblem
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isEarned) tierCol.copy(alpha = 0.22f) else PlaqueInnerSlot)
+                                            .border(2.dp, if (isEarned) rimCol else HairlineBorder, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isEarned) Icons.Filled.EmojiEvents else Icons.Filled.Lock,
+                                            contentDescription = medal.title,
+                                            tint = if (isEarned) rimCol else MutedSage,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = medal.title,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = if (isEarned) WarmParchmentText else CrispFrost.copy(alpha = 0.80f),
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Surface(
+                                                color = tierCol.copy(alpha = 0.20f),
+                                                shape = CircleShape,
+                                                border = BorderStroke(0.8.dp, tierCol)
+                                            ) {
+                                                Text(
+                                                    text = if (isEarned) "${medal.tier.label} ✓" else medal.tier.label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = rimCol,
+                                                    fontWeight = FontWeight.Black,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = "${medal.description}  •  Premio: ${medal.bonusLabel}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isEarned) BioEmerald else MutedSage
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            TactileGameProgressBar(
+                                                progress = frac,
+                                                fillTop = if (isEarned) rimCol else tierCol,
+                                                fillBottom = tierCol,
+                                                barHeight = 6.dp,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = "${NumberFormatter.formatCompact(curVal, 0)}/${NumberFormatter.formatCompact(medal.targetValue, 0)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isEarned) GoldJackpot else MutedSage,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

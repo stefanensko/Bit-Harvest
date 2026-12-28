@@ -796,8 +796,11 @@ class BitHarvestViewModel(
             val magnetLvl = GameCatalog.skillLevel(save, ActiveSkillType.SOLAR_MAGNET)
             val overclockLvl = GameCatalog.skillLevel(save, ActiveSkillType.SWARM_OVERCLOCK)
             val magnetCashMult = if (skills.isMagnetActive) GameCatalog.magnetCashMult(magnetLvl) else 1.0
+            val medalCashMult = com.example.data.MedalsCatalog.totalCashMultiplier(save)
+            val dailyChampCashBuff = if (GameCatalog.isDailyChampionBuffActive(save)) 1.25 else 1.0
             val valuePerCarrot = PlanetWorldGenerator.carrotCashValue(save, planet, relicBonusSum, surgeMult) *
                 treeStats.valueMult *
+                medalCashMult * dailyChampCashBuff *
                 codexMult * (1.0 + (combo.multiplier - 1.0) * 0.65) * midasCashMult * magnetCashMult *
                 anomaly.carrotValueMult * anomalyMastery * overdriveMult
             val cellBonusMult = GameCatalog.sectorBonusMultiplier(save.upgradeLevel(GameCatalog.UP_SECTOR_BONUS)) + treeStats.sectorBonusAdd
@@ -807,6 +810,7 @@ class BitHarvestViewModel(
                 (if (dailyActiveRule == DailyChallengeRule.PRECISION_CRIT) 1.40 else 1.0)
             val critChance = (GameCatalog.critChance(save.upgradeLevel(GameCatalog.UP_CRIT)) +
                 treeStats.critChanceAdd +
+                com.example.data.MedalsCatalog.totalCritBonus(save) +
                 anomaly.bonusCritChance +
                 (if (doctrine == ExpeditionDoctrine.MIDAS) 0.25f else 0f) +
                 (if (dailyActiveRule == DailyChallengeRule.PRECISION_CRIT) 0.50f else 0f)).coerceAtMost(0.95f)
@@ -1928,11 +1932,11 @@ class BitHarvestViewModel(
                 }
                 val nextUpgrades = baseUpgrades.toMutableMap()
                 nextUpgrades[GameCatalog.KEY_DAILY_DONE_DAY] = today
-                val bonusPrestige = maxOf(25L, planet.prestigePerPercent * 25L)
+                val bonusPrestige = maxOf(35L, planet.prestigePerPercent * 35L)
                 val prevTotalPts = maxOf(save.upgradeLong(GameCatalog.KEY_TOTAL_PRESTIGE_PTS), save.quantumCores)
                 nextUpgrades[GameCatalog.KEY_TOTAL_PRESTIGE_PTS] = prevTotalPts + bonusPrestige
                 save = save.copy(
-                    storedBitShards = save.storedBitShards + 3.0,
+                    storedBitShards = save.storedBitShards + 5.0,
                     quantumCores = save.quantumCores + bonusPrestige,
                     upgrades = nextUpgrades
                 )
@@ -1943,12 +1947,12 @@ class BitHarvestViewModel(
                 )
                 hasUnsavedChanges = true
                 triggerRareHaptic = true
-                tickSfx = GameSfx.BOSS_VICTORY
+                tickSfx = GameSfx.PLANET_EXPLOSION
                 forceUiPublish = true
                 banner = if (unlockedSkin != null) {
-                    "SFIDA GIORNALIERA VINTA! +3 Bit-Shard, +${NumberFormatter.formatCompact(bonusPrestige.toDouble(), 0)} pt & Skin ${unlockedSkin.label} sbloccata!"
+                    "🏆 SFIDA VINTA! +5 💎, +${NumberFormatter.formatCompact(bonusPrestige.toDouble(), 0)} ⚡, Skin ${unlockedSkin.label} & Buff 24h (+25% $, +15% DMG)!"
                 } else {
-                    "SFIDA GIORNALIERA VINTA! +3 Bit-Shard & +${NumberFormatter.formatCompact(bonusPrestige.toDouble(), 0)} pt Prestigio!"
+                    "🏆 SFIDA VINTA! +5 💎, +${NumberFormatter.formatCompact(bonusPrestige.toDouble(), 0)} ⚡ & Buff Campione 24h (+25% $, +15% DMG)!"
                 }
             }
             if (remTime <= 0f) {
@@ -2968,7 +2972,26 @@ class BitHarvestViewModel(
         savedCampaignStoredCarrots = st.save.storedCarrots
 
         val refPlanet = GameCatalog.planetAt(savedCampaignPlanetIdx)
-        val dailyPlanet = GameCatalog.buildDailyPlanetSpec(today, refPlanet)
+        val rawDaily = GameCatalog.buildDailyPlanetSpec(today, refPlanet)
+
+        // Calibrate Daily Challenge HP dynamically against the player's actual live DPS so it is
+        // 100% mathematically beatable at ANY stage of the game, yet requires ~66-74s of active
+        // sweeping + Fever + chain combos inside the 90s clock (challenging, never impossible, never free!).
+        val baseDmgTick = GameCatalog.effectiveGlobalDamage(st.save, cachedRelicBonusSum) * st.codexBonusMultiplier
+        val treeStats = com.example.data.EvolutionCatalog.computeStats(st.save)
+        val estCritC = (GameCatalog.critChance(st.save.upgradeLevel(GameCatalog.UP_CRIT)) + treeStats.critChanceAdd).coerceAtMost(0.95f)
+        val estCritM = GameCatalog.critMultiplier(st.save.upgradeLevel(GameCatalog.UP_CRIT)) + treeStats.critMultAdd
+        val estFleet = (GameCatalog.effectiveTotalFleetCount(st.save) * 0.14).coerceAtMost(2.5)
+        val estPlayerDps = (baseDmgTick * 26.0 * (1.0 + estCritC * (estCritM - 1.0)) * (1.0 + estFleet)).coerceAtLeast(6.0)
+        // Target: 65% of 2,200 carrots (~1,430 carrots) takes ~68s of sustained active play with multi-hit beam (~3.5 targets)
+        val calibratedHp = ((estPlayerDps * 3.2 * 68.0) / 1_430.0).coerceAtLeast(8.0)
+
+        val dailyPlanet = rawDaily.copy(
+            planetRadiusScale = 0.72f,
+            totalCarrots = 2_200.0,
+            visualClusters = 2_200,
+            baseCarrotHp = calibratedHp
+        )
         val doctrine = GameCatalog.activeDoctrine(st.save)
 
         activeClusters = PlanetWorldGenerator.generatePlanetClusters(
@@ -3029,13 +3052,13 @@ class BitHarvestViewModel(
                     active = true,
                     epochDay = today,
                     rule = rule,
-                    timeRemainingSec = 180f,
-                    durationSec = 180f,
-                    goalFraction = 0.50f,
+                    timeRemainingSec = 90f,
+                    durationSec = 90f,
+                    goalFraction = 0.65f,
                     completedToday = alreadyDone,
                     rewardClaimedThisRun = alreadyDone
                 ),
-                bannerMessage = "SFIDA DEL GIORNO: ${rule.title}! Raggiungi il 50% in 3 minuti!"
+                bannerMessage = "⚡ SFIDA UNICA DEL GIORNO: ${rule.title}! Raggiungi il 65% in 90s (1 solo tentativo)!"
             )
         }
         emitSfx(GameSfx.UPGRADE_BUY)
@@ -3056,10 +3079,12 @@ class BitHarvestViewModel(
             activeSkills = st.activeSkills,
             bannerMessage = if (timedOut) {
                 if (st.dailyChallenge.rewardClaimedThisRun) {
-                    "Tempo scaduto! Sfida Giornaliera completata — bentornato in campagna!"
+                    "🏆 Sfida Giornaliera vinta! Buff Campione 24h attivo!"
                 } else {
-                    "Tempo scaduto! Riprova la Sfida del Giorno quando vuoi!"
+                    "⏳ Tempo scaduto! Tentativo di oggi esaurito — riprova domani!"
                 }
+            } else if (!st.dailyChallenge.rewardClaimedThisRun) {
+                "Sfida abbandonata: tentativo di oggi esaurito, riprova domani!"
             } else {
                 "Rientrato in campagna su ${GameCatalog.planetAt(savedCampaignPlanetIdx).name}!"
             }

@@ -997,18 +997,25 @@ object GameCatalog {
         return (0.24 + level * 0.14) * 1.35.pow(milestones)
     }
 
+    fun isDailyChampionBuffActive(save: PlayerSave): Boolean =
+        save.upgradeLong(KEY_DAILY_DONE_DAY) >= currentEpochDay()
+
     fun effectiveGlobalDamage(save: PlayerSave, relicBonusSum: Double): Double {
         val dmgLvl = save.upgradeLevel(UP_DAMAGE)
         val baseLvl = effectiveBaseCount(save)
         val tree = EvolutionCatalog.computeStats(save)
         val ptDmg = 1.0 + save.upgradeLevel(PT_QUANTUM_YIELD) * 0.25
         val prestigeMult = totalPrestigeMultiplier(save)
+        val medalDmg = MedalsCatalog.totalDamageMultiplier(save)
+        val dailyBuff = if (isDailyChampionBuffActive(save)) 1.15 else 1.0
         return laserDamage(dmgLvl) *
             (1.0 + tree.damageAddPct) *
             tree.damageMult *
             baseSynergyMultiplier(baseLvl) *
             ptDmg *
             tree.anomalyMasteryMult *
+            medalDmg *
+            dailyBuff *
             (1.0 + (prestigeMult - 1.0) * 0.55) *
             (1.0 + relicBonusSum)
     }

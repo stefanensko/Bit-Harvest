@@ -302,6 +302,11 @@ fun DailyChallengeAndSkinsTabContent(
     val save = uiState.save
     val equippedSkin = uiState.equippedLaserSkin
 
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val today = GameCatalog.currentEpochDay()
+    val usedAttemptToday = com.example.data.DailyAttemptPrefs.hasUsedTodayAttempt(ctx, today)
+    val canStartToday = !daily.active && !daily.completedToday && !usedAttemptToday
+
     // 1. Daily Planet Challenge Card
     TactileGamePlaque(
         cornerRadius = 15.dp,
@@ -326,7 +331,7 @@ fun DailyChallengeAndSkinsTabContent(
                 ) {
                     Icon(Icons.Filled.Stars, contentDescription = null, tint = ruleAccent, modifier = Modifier.size(18.dp))
                     Text(
-                        text = "SFIDA DEL GIORNO",
+                        text = "SFIDA DEL GIORNO (1/GIORNO)",
                         style = MaterialTheme.typography.labelLarge,
                         color = ruleAccent,
                         fontWeight = FontWeight.Black,
@@ -334,14 +339,33 @@ fun DailyChallengeAndSkinsTabContent(
                     )
                 }
                 Surface(
-                    color = if (daily.completedToday) BioEmerald.copy(alpha = 0.22f) else ruleAccent.copy(alpha = 0.20f),
+                    color = when {
+                        daily.completedToday -> BioEmerald.copy(alpha = 0.22f)
+                        usedAttemptToday -> Color(0xFF3A1A1F)
+                        else -> ruleAccent.copy(alpha = 0.20f)
+                    },
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, if (daily.completedToday) BioEmerald else ruleAccent)
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            daily.completedToday -> BioEmerald
+                            usedAttemptToday -> Color(0xFFFF436B)
+                            else -> ruleAccent
+                        }
+                    )
                 ) {
                     Text(
-                        text = if (daily.completedToday) "COMPLETATA ✓" else rule.badge,
+                        text = when {
+                            daily.completedToday -> "COMPLETATA ✓"
+                            usedAttemptToday -> "ESAURITA"
+                            else -> rule.badge
+                        },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (daily.completedToday) BioEmerald else ruleAccent,
+                        color = when {
+                            daily.completedToday -> BioEmerald
+                            usedAttemptToday -> Color(0xFFFF436B)
+                            else -> ruleAccent
+                        },
                         fontWeight = FontWeight.Black,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -361,14 +385,18 @@ fun DailyChallengeAndSkinsTabContent(
                 color = CrispFrost.copy(alpha = 0.88f)
             )
             Text(
-                text = "Obiettivo: 50% in 3 min • Premio: +3 Bit-Shard, Punti Prestigio e 1 Skin Laser! La campagna resta intatta.",
+                text = "Obiettivo: 65% in 90s (calibrata sul tuo DPS, 1 sola possibilità oggi!) • Premi: +5 💎 Bit-Shard, +35+ ⚡ Prestigio, 1 Skin Laser & Buff Campione 24h (+25% $, +15% DMG)!",
                 style = MaterialTheme.typography.labelSmall,
                 color = GoldJackpot,
                 fontWeight = FontWeight.SemiBold
             )
 
             TactileBevelButton(
-                onClick = onStartDailyChallenge,
+                enabled = canStartToday,
+                onClick = {
+                    com.example.data.DailyAttemptPrefs.markAttemptUsedToday(ctx, today)
+                    onStartDailyChallenge()
+                },
                 topColor = ruleAccent,
                 bottomColor = ruleAccent.copy(alpha = 0.72f),
                 cornerRadius = 13.dp,
@@ -377,16 +405,17 @@ fun DailyChallengeAndSkinsTabContent(
                     .height(48.dp)
                     .testTag("launch_daily_challenge_button")
             ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ObsidianVoid, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = if (canStartToday) ObsidianVoid else MutedSage, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = when {
                         daily.active -> "SFIDA GIÀ IN CORSO"
-                        daily.completedToday -> "RIGIOCA SFIDA DEL GIORNO"
-                        else -> "AVVIA SFIDA GIORNALIERA"
+                        daily.completedToday -> "VINTA OGGI ✓ • BUFF 24H ATTIVO"
+                        usedAttemptToday -> "TENTATIVO ESAURITO • TORNA DOMANI"
+                        else -> "AVVIA SFIDA (1 TENTATIVO OGGI)"
                     },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = ObsidianVoid,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (canStartToday) ObsidianVoid else MutedSage,
                     fontWeight = FontWeight.Black,
                     maxLines = 1
                 )
